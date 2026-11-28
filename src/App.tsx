@@ -48,6 +48,7 @@ import {
   getLocalizedCopy,
   getQuickCommands,
 } from './utils/jarvisLogic';
+import { buildApiUrl } from './utils/apiConfig';
 import { handleLocalTimeIntent } from './utils/localClock';
 import {
   buildWhatsAppAndroidIntentUrl,
@@ -926,9 +927,11 @@ export default function App() {
           lastReverseGeocodeRef.current = { lat, lon, at: now };
           try {
             const revResp = await fetch(
-              `/api/weather?lang=${encodeURIComponent(activeLang)}&lat=${encodeURIComponent(
-                String(lat)
-              )}&lon=${encodeURIComponent(String(lon))}&reverseOnly=true`
+              buildApiUrl(
+                `/api/weather?lang=${encodeURIComponent(activeLang)}&lat=${encodeURIComponent(
+                  String(lat)
+                )}&lon=${encodeURIComponent(String(lon))}&reverseOnly=true`
+              )
             );
             if (revResp.ok) {
               const revData = (await revResp.json()) as {
@@ -965,9 +968,11 @@ export default function App() {
 
       try {
         const resp = await fetch(
-          `/api/weather?lang=${encodeURIComponent(activeLang)}&lat=${encodeURIComponent(
-            String(lat)
-          )}&lon=${encodeURIComponent(String(lon))}`
+          buildApiUrl(
+            `/api/weather?lang=${encodeURIComponent(activeLang)}&lat=${encodeURIComponent(
+              String(lat)
+            )}&lon=${encodeURIComponent(String(lon))}`
+          )
         );
         const data = (await resp.json().catch(() => ({}))) as {
           error?: string;
@@ -2377,7 +2382,7 @@ export default function App() {
       setIsThinking(true);
 
       try {
-        const res = await fetch('/api/chat', {
+        const res = await fetch(buildApiUrl('/api/chat'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

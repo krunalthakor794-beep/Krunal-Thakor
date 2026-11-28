@@ -1,4 +1,5 @@
 import type { LanguageCode } from '../types/assistant';
+import { isNativeCapacitorRuntime } from './apiConfig';
 
 export type GeolocationFailureReason =
   | 'unsupported'
@@ -40,7 +41,7 @@ export function getGeolocationEnvironment(): GeolocationEnvCheck {
     isTopLevel = false;
   }
 
-  const secure = window.isSecureContext === true;
+  const secure = window.isSecureContext === true || isNativeCapacitorRuntime();
   if (!secure) {
     return {
       supported: false,
@@ -50,7 +51,10 @@ export function getGeolocationEnvironment(): GeolocationEnvCheck {
     };
   }
 
-  if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
+  if (
+    !isNativeCapacitorRuntime() &&
+    (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function')
+  ) {
     return {
       supported: false,
       isSecureContext: true,
@@ -74,12 +78,44 @@ export function mapGeolocationPositionErrorCode(code: number): GeolocationFailur
 }
 
 /**
- * Invokes navigator.geolocation.getCurrentPosition() synchronously on the caller's turn
- * so Android Chrome preserves the user-tap gesture and triggers the native permission prompt.
+ * Invokes @capacitor/geolocation on native Android APK or navigator.geolocation.getCurrentPosition()
+ * synchronously on browsers so Android Chrome preserves the user-tap gesture.
  */
 export function requestHighAccuracyCoordinates(
   geolocationApi?: Pick<Geolocation, 'getCurrentPosition'>
 ): Promise<CoordinatesResult> {
+  if (!geolocationApi && isNativeCapacitorRuntime()) {
+    return (async () => {
+      try {
+        const { Geolocation } = await import('@capacitor/geolocation');
+        const perm = await Geolocation.requestPermissions();
+        if (perm.location === 'denied' && perm.coarseLocation === 'denied') {
+          return { ok: false, reason: 'permission_denied' as const };
+        }
+        const pos = await Geolocation.getCurrentPosition({
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 0,
+        });
+        return {
+          ok: true,
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude,
+          accuracyMeters: pos.coords.accuracy,
+        };
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message.toLowerCase() : '';
+        if (msg.includes('denied') || msg.includes('permission')) {
+          return { ok: false, reason: 'permission_denied' as const };
+        }
+        if (msg.includes('timeout')) {
+          return { ok: false, reason: 'timeout' as const };
+        }
+        return { ok: false, reason: 'position_unavailable' as const };
+      }
+    })();
+  }
+
   if (!geolocationApi) {
     const env = getGeolocationEnvironment();
     if (!env.supported) {

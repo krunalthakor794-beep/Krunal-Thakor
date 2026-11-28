@@ -1,4 +1,5 @@
 import type { JarvisSkill } from './types';
+import { buildApiUrl } from '../utils/apiConfig';
 
 export function extractPhoneNumberCandidate(transcript: string): string {
   const match = /(\+?\d[\d\s\-().]{6,18}\d)/.exec(transcript);
@@ -55,7 +56,7 @@ export const phoneLookupSkill: JarvisSkill = {
       };
     }
 
-    const resp = await fetch('/api/phone-lookup', {
+    const resp = await fetch(buildApiUrl('/api/phone-lookup'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

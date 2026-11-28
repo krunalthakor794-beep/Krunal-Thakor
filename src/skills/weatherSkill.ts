@@ -1,5 +1,6 @@
 import type { SkillDetailItem } from '../types/assistant';
 import type { JarvisSkill } from './types';
+import { buildApiUrl } from '../utils/apiConfig';
 
 const KNOWN_CITY_ALIASES: Array<[RegExp, string]> = [
   [/^(?:new\s+delhi|नई\s*दिल्ली|नयी\s*दिल्ली|नयी\s*दिल्ही)$/i, 'New Delhi'],
@@ -546,7 +547,7 @@ export const weatherSkill: JarvisSkill = {
 
     let resp: Response;
     try {
-      resp = await fetch(`/api/weather?${query}`);
+      resp = await fetch(buildApiUrl(`/api/weather?${query}`));
     } catch (err: unknown) {
       console.error('[JARVIS Weather] Network error fetching /api/weather:', err, { query });
       const netErr = isHindi

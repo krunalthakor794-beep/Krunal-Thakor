@@ -186,6 +186,48 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
+  const configuredOrigins = (process.env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const appUrlOrigin = (() => {
+    const raw = process.env.APP_URL?.trim();
+    if (!raw || raw === 'MY_APP_URL') return '';
+    try {
+      return new URL(raw).origin;
+    } catch {
+      return '';
+    }
+  })();
+  const allowedOrigins = new Set<string>([
+    'https://localhost',
+    'http://localhost',
+    'http://localhost:3000',
+    'capacitor://localhost',
+    ...(appUrlOrigin ? [appUrlOrigin] : []),
+    ...configuredOrigins,
+  ]);
+
+  app.use('/api', (req, res, next) => {
+    const reqOrigin = req.headers.origin;
+    if (
+      reqOrigin &&
+      (allowedOrigins.has(reqOrigin) ||
+        /^https?:\/\/localhost(:\d+)?$/.test(reqOrigin) ||
+        /^https?:\/\/127\.0\.0\.1(:\d+)?$/.test(reqOrigin))
+    ) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
