@@ -1,3 +1,4 @@
+
 name: Build J.A.R.V.I.S. Android APK
 
 on:
@@ -16,47 +17,47 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 22
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
-      - name: Set up Java 21 (required by Capacitor 8 & AGP 8.13)
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '21'
-          cache: 'gradle'
+          cache: gradle
 
-      - name: Install npm dependencies
-        run: npm ci
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
 
-      - name: Type-check TypeScript
-        run: npm run lint
+      - name: Type-check
+        run: bun run lint
 
-      - name: Run unit tests
-        run: npx tsx --test src/utils/*.test.ts src/skills/*.test.ts
+      - name: Run tests
+        run: bunx tsx --test src/utils/*.test.ts src/skills/*.test.ts
 
-      - name: Build Vite web assets (without exposing GEMINI_API_KEY)
+      - name: Build web app
         env:
-          # Configure VITE_API_BASE_URL in GitHub Repository Variables pointing to your hosted backend.
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '' }}
-        run: npm run build
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: bun run build
 
-      - name: Sync Capacitor Android project
-        run: npx cap sync android
+      - name: Sync Android
+        run: bunx cap sync android
 
-      - name: Make Gradle wrapper executable
-        run: chmod +x android/gradlew
-
-      - name: Build Debug APK with Gradle
+      - name: Build APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
 
-      - name: Upload Android Debug APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: jarvis-android-debug-apk
+          name: JARVIS-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
