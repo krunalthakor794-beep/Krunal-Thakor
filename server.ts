@@ -1,11 +1,10 @@
+
 import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
-import { parsePhoneNumberFromString } from 'libphonenumber-js';
-import type { CountryCode } from 'libphonenumber-js';
+import { createServer as createViteServer } from 'vite';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,20 +12,8 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
-function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-}
+const GROQ_MODEL = 'openai/gpt-oss-20b';
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
 interface IncomingTurn {
   role: 'user' | 'model';
@@ -40,165 +27,199 @@ interface ChatRequestBody {
 }
 
 function buildSystemInstruction(language: string): string {
-  const isHindi = language === 'hi-IN';
   const base =
-    'You are J.A.R.V.I.S., a futuristic, intelligent, polite, and highly capable AI voice assistant inspired by Tony Stark’s HUD assistant. ' +
-    'Keep responses concise, crisp, and natural for spoken voice playback (ideally 1 to 4 clear sentences unless detailed steps are requested). ' +
-    'Avoid heavy markdown symbols like asterisks, hashtags, or code fences unless specifically asked for code. ';
+    'You are J.A.R.V.I.S., a futuristic, intelligent, polite AI voice assistant. ' +
+    'Keep responses concise and natural for spoken playback, normally 1 to 4 sentences. ' +
+    'Give detailed steps when requested. Do not use unnecessary markdown. ' +
+    'Never claim to perform an action on the phone unless it has actually been performed. ';
 
-  if (isHindi) {
+  if (language === 'hi-IN') {
     return (
       base +
-      'The user’s active language is Hindi (hi-IN). Respond in natural, clear, conversational Hindi (Devanagari script) by default—addressing the user respectfully ("जी", "सर" या सहज सम्मानजनक हिंदी). If the user explicitly asks in English or requests an English response, answer clearly in English.'
+      'The active language is Hindi. Respond in natural conversational Hindi using Devanagari script. ' +
+      'Address the user respectfully. If the user explicitly asks for English, respond in English.'
     );
   }
 
   return (
     base +
-    'The user’s active language is English (en-US). Respond in crisp, articulate English by default. If the user writes or speaks in Hindi, respond naturally in Hindi.'
+    'The active language is English. Respond in clear, natural English. ' +
+    'If the user explicitly asks for Hindi, respond in Hindi.'
   );
 }
 
-function extractFriendlyGeminiError(rawMessage: string, language: string): {
-  status: number;
-  message: string;
-} {
+function friendlyError(
+  status: number,
+  rawMessage: string,
+  language: string
+): { status: number; message: string } {
   const isHindi = language === 'hi-IN';
 
   if (
-    rawMessage.includes('GEMINI_API_KEY') ||
-    rawMessage.includes('API_KEY_INVALID') ||
-    rawMessage.includes('PERMISSION_DENIED')
+    rawMessage.includes('GROQ_API_KEY') ||
+    rawMessage.includes('invalid_api_key') ||
+    rawMessage.includes('Incorrect API key') ||
+    status === 401
   ) {
     return {
       status: 503,
       message: isHindi
-        ? 'सर्वर पर Gemini API कुंजी कॉन्फ़िगर या मान्य नहीं है। कृपया Settings > Secrets जांचें।'
-        : 'Gemini API key is not configured or invalid on the server. Check Settings > Secrets.',
+        ? 'Groq API Key सर्वर पर सेट नहीं है या गलत है। सर्वर की Environment Variables जांचें।'
+        : 'Groq API key is missing or invalid. Check the server environment variables.',
     };
   }
 
-  let parsedMsg = rawMessage;
-  let parsedCode = 500;
-  try {
-    const jsonStart = rawMessage.indexOf('{');
-    if (jsonStart !== -1) {
-      const parsed = JSON.parse(rawMessage.slice(jsonStart)) as {
-        error?: { code?: number; message?: string; status?: string };
-      };
-      if (parsed?.error?.message) {
-        parsedMsg = parsed.error.message;
-      }
-      if (typeof parsed?.error?.code === 'number') {
-        parsedCode = parsed.error.code;
-      }
-    }
-  } catch {
-    // Keep rawMessage if not JSON
-  }
-
-  if (parsedCode === 503 || rawMessage.includes('UNAVAILABLE')) {
-    return {
-      status: 503,
-      message: isHindi
-        ? 'Gemini सेवा पर अभी अधिक ट्रैफ़िक है। कृपया कुछ सेकंड बाद पुनः प्रयास करें।'
-        : 'Gemini is currently experiencing temporary high demand. Please try again in a moment.',
-    };
-  }
-
-  if (parsedCode === 429 || rawMessage.includes('RESOURCE_EXHAUSTED')) {
+  if (status === 429) {
     return {
       status: 429,
       message: isHindi
-        ? 'अनुरोध सीमा पार हो गई है। कृपया थोड़ी देर बाद प्रयास करें।'
-        : 'Rate limit reached. Please wait a moment and try again.',
+        ? 'अभी अनुरोध की सीमा पूरी हो गई है। कृपया थोड़ी देर बाद प्रयास करें।'
+        : 'Groq rate limit reached. Please wait and try again.',
+    };
+  }
+
+  if (status === 503 || status === 502) {
+    return {
+      status,
+      message: isHindi
+        ? 'AI सेवा अभी उपलब्ध नहीं है। कृपया कुछ देर बाद प्रयास करें।'
+        : 'The AI service is temporarily unavailable. Please try again.',
     };
   }
 
   return {
     status: 500,
     message: isHindi
-      ? `सहायक से उत्तर प्राप्त करने में समस्या आई: ${parsedMsg}`
-      : `Unable to reach assistant: ${parsedMsg}`,
+      ? `JARVIS को उत्तर प्राप्त करने में समस्या आई: ${rawMessage}`
+      : `JARVIS could not get a response: ${rawMessage}`,
   };
 }
 
-async function generateWithRetry(
-  ai: GoogleGenAI,
-  contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }>,
+async function generateWithGroq(
+  message: string,
+  history: IncomingTurn[],
   language: string
 ): Promise<{ text: string; model: string }> {
-  const maxAttempts = 2;
-  let lastError: unknown;
+  const apiKey = process.env.GROQ_API_KEY;
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+  if (!apiKey || apiKey === 'MY_GROQ_API_KEY') {
+    throw new Error('GROQ_API_KEY is not configured on the server.');
+  }
+
+  const messages = [
+    {
+      role: 'system',
+      content: buildSystemInstruction(language),
+    },
+    ...history.map((item) => ({
+      role: item.role === 'model' ? 'assistant' : 'user',
+      content: item.text,
+    })),
+    {
+      role: 'user',
+      content: message,
+    },
+  ];
+
+  let lastError = 'Unknown Groq error';
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents,
-        config: {
-          systemInstruction: buildSystemInstruction(language),
-          thinkingConfig: {
-            thinkingLevel: ThinkingLevel.LOW,
-          },
+      const response = await fetch(GROQ_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
         },
+        body: JSON.stringify({
+          model: GROQ_MODEL,
+          messages,
+          reasoning_effort: 'low',
+          max_completion_tokens: 1200,
+        }),
+        signal: AbortSignal.timeout(45000),
       });
-      return { text: (response.text ?? '').trim(), model: 'gemini-4-hydrogen' };
-    } catch (err: unknown) {
-      lastError = err;
-      const msg = err instanceof Error ? err.message : '';
-      const isTransient =
-        msg.includes('503') ||
-        msg.includes('UNAVAILABLE') ||
-        msg.includes('429') ||
-        msg.includes('RESOURCE_EXHAUSTED') ||
-        msg.includes('ECONNRESET');
 
-      if (!isTransient) {
+      const data = (await response.json()) as {
+        choices?: Array<{
+          message?: { content?: string | null };
+        }>;
+        error?: { message?: string };
+      };
+
+      if (!response.ok) {
+        lastError = data.error?.message || `Groq HTTP ${response.status}`;
+
+        if (
+          response.status !== 429 &&
+          response.status < 500
+        ) {
+          const error = new Error(lastError) as Error & { status?: number };
+          error.status = response.status;
+          throw error;
+        }
+
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          continue;
+        }
+
+        const error = new Error(lastError) as Error & { status?: number };
+        error.status = response.status;
+        throw error;
+      }
+
+      const text = data.choices?.[0]?.message?.content?.trim() || '';
+
+      if (!text) {
+        throw new Error('Groq returned an empty response.');
+      }
+
+      return {
+        text,
+        model: GROQ_MODEL,
+      };
+    } catch (err: unknown) {
+      if (
+        err instanceof Error &&
+        'status' in err &&
+        typeof (err as Error & { status?: number }).status === 'number'
+      ) {
         throw err;
       }
-      if (attempt < maxAttempts) {
-        await new Promise((resolve) => setTimeout(resolve, 600 * attempt));
+
+      lastError = err instanceof Error ? err.message : 'Unknown network error';
+
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
       }
     }
   }
 
-  // Fallback to gemini-3.1-flash-lite when primary model has temporary 503 demand spike
-  const fallbackMsg = lastError instanceof Error ? lastError.message : '';
-  if (fallbackMsg.includes('503') || fallbackMsg.includes('UNAVAILABLE')) {
-    const fallbackResponse = await ai.models.generateContent({
-      model: 'gemini-3.1-flash-lite',
-      contents,
-      config: {
-        systemInstruction: buildSystemInstruction(language),
-      },
-    });
-    return {
-      text: (fallbackResponse.text ?? '').trim(),
-      model: 'gemini-3.1-flash-lite',
-    };
-  }
-
-  throw lastError;
+  throw new Error(lastError);
 }
 
 async function startServer() {
   const app = express();
+
   app.use(express.json({ limit: '1mb' }));
 
   const configuredOrigins = (process.env.ALLOWED_ORIGINS ?? '')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
+
   const appUrlOrigin = (() => {
     const raw = process.env.APP_URL?.trim();
     if (!raw || raw === 'MY_APP_URL') return '';
+
     try {
       return new URL(raw).origin;
     } catch {
       return '';
     }
   })();
+
   const allowedOrigins = new Set<string>([
     'https://localhost',
     'http://localhost',
@@ -209,41 +230,54 @@ async function startServer() {
   ]);
 
   app.use('/api', (req, res, next) => {
-    const reqOrigin = req.headers.origin;
+    const origin = req.headers.origin;
+
     if (
-      reqOrigin &&
-      (allowedOrigins.has(reqOrigin) ||
-        /^https?:\/\/localhost(:\d+)?$/.test(reqOrigin) ||
-        /^https?:\/\/127\.0\.0\.1(:\d+)?$/.test(reqOrigin))
+      origin &&
+      (allowedOrigins.has(origin) ||
+        /^https?:\/\/localhost(:\d+)?$/.test(origin) ||
+        /^https?:\/\/127\.0\.0\.1(:\d+)?$/.test(origin))
     ) {
-      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+      res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization'
+      );
     }
+
     if (req.method === 'OPTIONS') {
       res.status(204).end();
       return;
     }
+
     next();
   });
 
+  // Health check
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
-      geminiConfigured: Boolean(
-        process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
+      groqConfigured: Boolean(
+        process.env.GROQ_API_KEY &&
+        process.env.GROQ_API_KEY !== 'MY_GROQ_API_KEY'
       ),
+      provider: 'Groq',
+      model: GROQ_MODEL,
     });
   });
 
+  // JARVIS AI chat
   app.post('/api/chat', async (req, res) => {
     const body = (req.body ?? {}) as ChatRequestBody;
-    const rawMessage = typeof body.message === 'string' ? body.message.trim() : '';
+    const message =
+      typeof body.message === 'string' ? body.message.trim() : '';
+
     const language = body.language === 'en-US' ? 'en-US' : 'hi-IN';
 
     try {
-      if (!rawMessage) {
+      if (!message) {
         res.status(400).json({
           error:
             language === 'hi-IN'
@@ -253,119 +287,132 @@ async function startServer() {
         return;
       }
 
-      if (rawMessage.length > 4000) {
+      if (message.length > 4000) {
         res.status(400).json({
           error:
             language === 'hi-IN'
-              ? 'संदेश बहुत लंबा है (अधिकतम 4000 अक्षर)।'
-              : 'Message is too long (maximum 4000 characters).',
+              ? 'संदेश बहुत लंबा है। अधिकतम 4000 अक्षर भेजें।'
+              : 'Message is too long. Maximum 4000 characters.',
         });
         return;
       }
 
-      const ai = getGeminiClient();
+      const history: IncomingTurn[] = Array.isArray(body.history)
+        ? body.history
+            .slice(-12)
+            .filter(
+              (item): item is IncomingTurn =>
+                Boolean(item) &&
+                (item.role === 'user' || item.role === 'model') &&
+                typeof item.text === 'string' &&
+                item.text.trim().length > 0
+            )
+            .map((item) => ({
+              role: item.role,
+              text: item.text.trim().slice(0, 4000),
+            }))
+        : [];
 
-      const sanitizedHistory: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> =
-        Array.isArray(body.history)
-          ? body.history
-              .slice(-12)
-              .filter(
-                (item): item is IncomingTurn =>
-                  Boolean(item) &&
-                  (item.role === 'user' || item.role === 'model') &&
-                  typeof item.text === 'string' &&
-                  item.text.trim().length > 0
-              )
-              .map((item) => ({
-                role: item.role,
-                parts: [{ text: item.text.trim().slice(0, 4000) }],
-              }))
-          : [];
-
-      const contents = [
-        ...sanitizedHistory,
-        {
-          role: 'user' as const,
-          parts: [{ text: rawMessage }],
-        },
-      ];
-
-      const result = await generateWithRetry(ai, contents, language);
-
-      const replyText = result.text;
-      if (!replyText) {
-        res.status(502).json({
-          error:
-            language === 'hi-IN'
-              ? 'जेमिनी से कोई उत्तर प्राप्त नहीं हुआ। कृपया पुनः प्रयास करें।'
-              : 'No response was returned from Gemini. Please try again.',
-        });
-        return;
-      }
+      const result = await generateWithGroq(message, history, language);
 
       res.json({
-        reply: replyText,
+        reply: result.text,
         language,
         model: result.model,
       });
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : 'Unknown server error';
-      console.error('Gemini /api/chat error:', errorMessage);
+      const error = err as Error & { status?: number };
+      const errorMessage = error.message || 'Unknown server error';
 
-      const friendly = extractFriendlyGeminiError(errorMessage, language);
+      console.error('Groq /api/chat error:', errorMessage);
+
+      const friendly = friendlyError(
+        error.status || 500,
+        errorMessage,
+        language
+      );
+
       res.status(friendly.status).json({
         error: friendly.message,
       });
     }
   });
 
-  function describeWmoWeather(code: number, language: string): string {
-    const isHindi = language === 'hi-IN';
-    if (code === 0) return isHindi ? 'साफ़ आसमान' : 'Clear sky';
-    if (code >= 1 && code <= 3) return isHindi ? 'हल्के बादल' : 'Partly cloudy';
-    if (code === 45 || code === 48) return isHindi ? 'कोहरा' : 'Foggy';
-    if (code >= 51 && code <= 57) return isHindi ? 'हल्की फुहार' : 'Drizzle';
-    if (code >= 61 && code <= 67) return isHindi ? 'बारिश' : 'Rain';
-    if (code >= 71 && code <= 77) return isHindi ? 'बर्फ़बारी' : 'Snow';
-    if (code >= 80 && code <= 82) return isHindi ? 'तेज़ बौछारें' : 'Rain showers';
-    if (code >= 95 && code <= 99) return isHindi ? 'आँधी और गरज के साथ बारिश' : 'Thunderstorm';
-    return isHindi ? 'परिवर्तनशील मौसम' : 'Variable conditions';
+  // Weather descriptions
+  function describeWeather(code: number, language: string): string {
+    const hi = language === 'hi-IN';
+
+    if (code === 0) return hi ? 'साफ़ आसमान' : 'Clear sky';
+    if (code <= 3) return hi ? 'हल्के बादल' : 'Partly cloudy';
+    if (code === 45 || code === 48) return hi ? 'कोहरा' : 'Foggy';
+    if (code >= 51 && code <= 57) return hi ? 'हल्की फुहार' : 'Drizzle';
+    if (code >= 61 && code <= 67) return hi ? 'बारिश' : 'Rain';
+    if (code >= 71 && code <= 77) return hi ? 'बर्फ़बारी' : 'Snow';
+    if (code >= 80 && code <= 82) return hi ? 'तेज़ बौछारें' : 'Rain showers';
+    if (code >= 95) return hi ? 'गरज के साथ बारिश' : 'Thunderstorm';
+
+    return hi ? 'परिवर्तनशील मौसम' : 'Variable conditions';
   }
 
-  function formatCompassDirection(deg: number, language: 'hi-IN' | 'en-US'): string {
-    const normalized = ((deg % 360) + 360) % 360;
-    const dirsEn = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-    const dirsHi = ['उत्तर', 'उत्तर-पूर्व', 'पूर्व', 'दक्षिण-पूर्व', 'दक्षिण', 'दक्षिण-पश्चिम', 'पश्चिम', 'उत्तर-पश्चिम'];
-    const idx = Math.round(normalized / 45) % 8;
-    const label = language === 'hi-IN' ? dirsHi[idx] : dirsEn[idx];
+  function compassDirection(
+    degrees: number,
+    language: string
+  ): string {
+    const directionsEn = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const directionsHi = [
+      'उत्तर',
+      'उत्तर-पूर्व',
+      'पूर्व',
+      'दक्षिण-पूर्व',
+      'दक्षिण',
+      'दक्षिण-पश्चिम',
+      'पश्चिम',
+      'उत्तर-पश्चिम',
+    ];
+
+    const normalized = ((degrees % 360) + 360) % 360;
+    const index = Math.round(normalized / 45) % 8;
+    const label =
+      language === 'hi-IN'
+        ? directionsHi[index]
+        : directionsEn[index];
+
     return `${label} (${Math.round(normalized)}°)`;
   }
 
-  async function reverseGeocodeCoordinates(
+  async function reverseGeocode(
     lat: number,
     lon: number,
-    language: 'hi-IN' | 'en-US'
-  ): Promise<{ locationName: string; resolvedCity: string | null; areaName: string | null }> {
-    const fallbackCoordLabel = `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(
-      lon
-    ).toFixed(4)}° ${lon >= 0 ? 'E' : 'W'}`;
+    language: string
+  ) {
+    const fallback = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+
     try {
-      const acceptLang = language === 'hi-IN' ? 'hi,en' : 'en';
-      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
-        String(lat)
-      )}&lon=${encodeURIComponent(String(lon))}&zoom=16&accept-language=${acceptLang}`;
-      const resp = await fetch(url, {
+      const acceptLanguage = language === 'hi-IN' ? 'hi,en' : 'en';
+
+      const url =
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2` +
+        `&lat=${encodeURIComponent(String(lat))}` +
+        `&lon=${encodeURIComponent(String(lon))}` +
+        `&zoom=16&accept-language=${acceptLanguage}`;
+
+      const response = await fetch(url, {
         headers: {
           'User-Agent': 'JARVIS-Voice-Assistant/1.0',
           Accept: 'application/json',
         },
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(8000),
       });
-      if (!resp.ok) {
-        console.error('[Weather API] Nominatim reverse geocode HTTP error:', resp.status);
-        return { locationName: fallbackCoordLabel, resolvedCity: null, areaName: null };
+
+      if (!response.ok) {
+        return {
+          locationName: fallback,
+          resolvedCity: null,
+          areaName: null,
+        };
       }
-      const data = (await resp.json()) as {
+
+      const data = (await response.json()) as {
         address?: {
           neighbourhood?: string;
           suburb?: string;
@@ -383,120 +430,125 @@ async function startServer() {
           country?: string;
         };
       };
-      const addr = data.address;
-      if (!addr) {
-        return { locationName: fallbackCoordLabel, resolvedCity: null, areaName: null };
-      }
-      const cityCandidate =
-        addr.city ||
-        addr.town ||
-        addr.municipality ||
-        addr.state_district ||
-        addr.village ||
-        addr.county ||
-        addr.state ||
-        '';
-      const cleanCity = cityCandidate.trim();
-      const rawArea =
-        addr.neighbourhood ||
-        addr.suburb ||
-        addr.quarter ||
-        addr.city_district ||
-        addr.residential ||
-        addr.road ||
-        '';
-      const cleanArea =
-        rawArea.trim() && rawArea.trim().toLowerCase() !== cleanCity.toLowerCase()
-          ? rawArea.trim()
-          : '';
 
-      if (!cleanCity && !cleanArea) {
-        return { locationName: fallbackCoordLabel, resolvedCity: null, areaName: null };
+      const address = data.address;
+      if (!address) {
+        return {
+          locationName: fallback,
+          resolvedCity: null,
+          areaName: null,
+        };
       }
-      const country = addr.country?.trim() || '';
-      const parts: string[] = [];
-      if (cleanArea) parts.push(cleanArea);
-      if (cleanCity) parts.push(cleanCity);
-      if (country && !parts.some((p) => p.includes(country))) {
-        parts.push(country);
-      }
+
+      const city =
+        address.city ||
+        address.town ||
+        address.municipality ||
+        address.state_district ||
+        address.village ||
+        address.county ||
+        address.state ||
+        '';
+
+      const area =
+        address.neighbourhood ||
+        address.suburb ||
+        address.quarter ||
+        address.city_district ||
+        address.residential ||
+        address.road ||
+        '';
+
+      const parts = [area, city, address.country].filter(Boolean);
+
       return {
-        locationName: parts.join(', '),
-        resolvedCity: cleanCity || cleanArea || null,
-        areaName: cleanArea || null,
+        locationName: parts.join(', ') || fallback,
+        resolvedCity: city || null,
+        areaName: area || null,
       };
-    } catch (err: unknown) {
-      console.error('[Weather API] Nominatim reverse geocode failed:', err);
-      return { locationName: fallbackCoordLabel, resolvedCity: null, areaName: null };
+    } catch (error) {
+      console.error('Reverse geocoding error:', error);
+
+      return {
+        locationName: fallback,
+        resolvedCity: null,
+        areaName: null,
+      };
     }
   }
 
+  // Weather API
   app.get('/api/weather', async (req, res) => {
     const language = req.query.lang === 'en-US' ? 'en-US' : 'hi-IN';
     const isHindi = language === 'hi-IN';
-    const cityParam = typeof req.query.city === 'string' ? req.query.city.trim() : '';
-    const latParam = typeof req.query.lat === 'string' ? Number(req.query.lat) : Number.NaN;
-    const lonParam = typeof req.query.lon === 'string' ? Number(req.query.lon) : Number.NaN;
+
+    const city =
+      typeof req.query.city === 'string' ? req.query.city.trim() : '';
+
+    let latitude =
+      typeof req.query.lat === 'string'
+        ? Number(req.query.lat)
+        : Number.NaN;
+
+    let longitude =
+      typeof req.query.lon === 'string'
+        ? Number(req.query.lon)
+        : Number.NaN;
+
     const reverseOnly = req.query.reverseOnly === 'true';
 
     try {
-      let latitude = latParam;
-      let longitude = lonParam;
-      let locationName = isHindi ? 'आपका वर्तमान स्थान' : 'Your current location';
-      let isGpsLookup = false;
+      let locationName = isHindi
+        ? 'आपका वर्तमान स्थान'
+        : 'Your current location';
+
       let resolvedCity: string | null = null;
       let areaName: string | null = null;
 
-      if (cityParam) {
-        const hasDevanagari = /\p{Script=Devanagari}/u.test(cityParam);
-        const searchLanguages = hasDevanagari ? ['hi', 'en'] : ['en', 'hi'];
+      if (city) {
+        const geoUrl =
+          `https://geocoding-api.open-meteo.com/v1/search?name=` +
+          `${encodeURIComponent(city)}&count=1&language=en&format=json`;
 
-        interface GeoResult {
-          name: string;
-          country?: string;
-          admin1?: string;
-          latitude: number;
-          longitude: number;
-        }
-        let top: GeoResult | undefined;
-        let geoServiceOk = false;
+        const geoResponse = await fetch(geoUrl, {
+          signal: AbortSignal.timeout(10000),
+        });
 
-        for (const geoLang of searchLanguages) {
-          const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
-            cityParam
-          )}&count=1&language=${geoLang}&format=json`;
-          const geoResp = await fetch(geoUrl, { signal: AbortSignal.timeout(8000) });
-          if (geoResp.ok) {
-            geoServiceOk = true;
-            const geoData = (await geoResp.json()) as { results?: GeoResult[] };
-            if (geoData.results?.[0]) {
-              top = geoData.results[0];
-              break;
-            }
-          }
-        }
-
-        if (!geoServiceOk) {
+        if (!geoResponse.ok) {
           res.status(502).json({
             error: isHindi
               ? 'शहर खोज सेवा अभी उपलब्ध नहीं है।'
-              : 'Geocoding service is temporarily unavailable.',
+              : 'Geocoding service is unavailable.',
           });
           return;
         }
 
-        if (!top) {
+        const geoData = (await geoResponse.json()) as {
+          results?: Array<{
+            name: string;
+            country?: string;
+            latitude: number;
+            longitude: number;
+          }>;
+        };
+
+        const place = geoData.results?.[0];
+
+        if (!place) {
           res.status(404).json({
             error: isHindi
-              ? `"${cityParam}" शहर नहीं मिला। कृपया सही शहर का नाम बोलें या लिखें।`
-              : `Could not find city "${cityParam}". Please check the city name and try again.`,
+              ? `${city} शहर नहीं मिला।`
+              : `Could not find city "${city}".`,
           });
           return;
         }
-        latitude = top.latitude;
-        longitude = top.longitude;
-        resolvedCity = top.name;
-        locationName = top.country ? `${top.name}, ${top.country}` : top.name;
+
+        latitude = place.latitude;
+        longitude = place.longitude;
+        resolvedCity = place.name;
+        locationName = place.country
+          ? `${place.name}, ${place.country}`
+          : place.name;
       } else if (
         Number.isFinite(latitude) &&
         Number.isFinite(longitude) &&
@@ -505,11 +557,15 @@ async function startServer() {
         longitude >= -180 &&
         longitude <= 180
       ) {
-        isGpsLookup = true;
-        const rev = await reverseGeocodeCoordinates(latitude, longitude, language);
-        locationName = rev.locationName;
-        resolvedCity = rev.resolvedCity;
-        areaName = rev.areaName;
+        const place = await reverseGeocode(
+          latitude,
+          longitude,
+          language
+        );
+
+        locationName = place.locationName;
+        resolvedCity = place.resolvedCity;
+        areaName = place.areaName;
 
         if (reverseOnly) {
           res.json({
@@ -527,29 +583,32 @@ async function startServer() {
         res.status(400).json({
           error: isHindi
             ? 'मौसम जानने के लिए शहर का नाम बताएं या स्थान की अनुमति दें।'
-            : 'Please provide a city name or allow location access to check live weather.',
+            : 'Provide a city name or allow location access.',
         });
         return;
       }
 
-      const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(
-        String(latitude)
-      )}&longitude=${encodeURIComponent(
-        String(longitude)
-      )}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,weather_code&forecast_days=1&timezone=auto`;
+      const forecastUrl =
+        `https://api.open-meteo.com/v1/forecast?latitude=${latitude}` +
+        `&longitude=${longitude}` +
+        '&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m' +
+        '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,weather_code' +
+        '&forecast_days=1&timezone=auto';
 
-      const weatherResp = await fetch(forecastUrl, { signal: AbortSignal.timeout(8000) });
-      if (!weatherResp.ok) {
-        console.error('[Weather API] Open-Meteo upstream HTTP error:', weatherResp.status);
+      const weatherResponse = await fetch(forecastUrl, {
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (!weatherResponse.ok) {
         res.status(502).json({
           error: isHindi
-            ? 'मौसम API से डेटा प्राप्त नहीं हो सका।'
-            : 'Weather API failed to respond.',
+            ? 'मौसम API से डेटा प्राप्त नहीं हुआ।'
+            : 'Weather API did not return data.',
         });
         return;
       }
 
-      const weatherJson = (await weatherResp.json()) as {
+      const weather = (await weatherResponse.json()) as {
         current?: {
           temperature_2m?: number;
           relative_humidity_2m?: number;
@@ -560,16 +619,18 @@ async function startServer() {
           wind_direction_10m?: number;
         };
         daily?: {
-          temperature_2m_max?: Array<number | null>;
-          temperature_2m_min?: Array<number | null>;
-          precipitation_probability_max?: Array<number | null>;
-          precipitation_sum?: Array<number | null>;
-          weather_code?: Array<number | null>;
+          temperature_2m_max?: number[];
+          temperature_2m_min?: number[];
+          precipitation_probability_max?: number[];
+          precipitation_sum?: number[];
+          weather_code?: number[];
         };
       };
 
-      const cur = weatherJson.current;
-      if (!cur || typeof cur.temperature_2m !== 'number') {
+      const current = weather.current;
+      const daily = weather.daily;
+
+      if (!current || typeof current.temperature_2m !== 'number') {
         res.status(502).json({
           error: isHindi
             ? 'मौसम डेटा अधूरा प्राप्त हुआ।'
@@ -578,238 +639,68 @@ async function startServer() {
         return;
       }
 
-      const weatherCode = typeof cur.weather_code === 'number' ? cur.weather_code : -1;
-      const windDirDeg =
-        typeof cur.wind_direction_10m === 'number' ? cur.wind_direction_10m : null;
-      const daily = weatherJson.daily;
-      const maxTemp =
-        typeof daily?.temperature_2m_max?.[0] === 'number'
-          ? daily.temperature_2m_max[0]
-          : null;
-      const minTemp =
-        typeof daily?.temperature_2m_min?.[0] === 'number'
-          ? daily.temperature_2m_min[0]
-          : null;
-      const rainProb =
-        typeof daily?.precipitation_probability_max?.[0] === 'number'
-          ? daily.precipitation_probability_max[0]
-          : null;
-      const rainSum =
-        typeof daily?.precipitation_sum?.[0] === 'number'
-          ? daily.precipitation_sum[0]
-          : null;
-      const dailyCode =
-        typeof daily?.weather_code?.[0] === 'number' ? daily.weather_code[0] : null;
-
-      const todayForecast =
-        maxTemp !== null ||
-        minTemp !== null ||
-        rainProb !== null ||
-        rainSum !== null ||
-        dailyCode !== null
-          ? {
-              tempMaxC: maxTemp,
-              tempMinC: minTemp,
-              precipitationProbabilityMax: rainProb,
-              precipitationSumMm: rainSum,
-              conditionLabel:
-                dailyCode !== null ? describeWmoWeather(dailyCode, language) : null,
-            }
-          : null;
+      const code = current.weather_code ?? -1;
+      const dailyCode = daily?.weather_code?.[0] ?? code;
 
       res.json({
         locationName,
         resolvedCity,
         areaName,
-        coordinates: isGpsLookup
-          ? {
-              lat: Math.round(latitude * 10000) / 10000,
-              lon: Math.round(longitude * 10000) / 10000,
-            }
-          : null,
-        temperatureC: cur.temperature_2m,
-        feelsLikeC:
-          typeof cur.apparent_temperature === 'number'
-            ? cur.apparent_temperature
-            : cur.temperature_2m,
-        humidityPercent:
-          typeof cur.relative_humidity_2m === 'number' ? cur.relative_humidity_2m : null,
-        windKmh: typeof cur.wind_speed_10m === 'number' ? cur.wind_speed_10m : null,
-        windDirectionDegrees: windDirDeg,
-        windDirectionLabel:
-          windDirDeg !== null ? formatCompassDirection(windDirDeg, language) : null,
-        precipitationMm: typeof cur.precipitation === 'number' ? cur.precipitation : null,
-        weatherCode,
-        conditionLabel: describeWmoWeather(weatherCode, language),
-        todayForecast,
-        source: 'Open-Meteo',
+        coordinates: {
+          lat: latitude,
+          lon: longitude,
+        },
+        current: {
+          temperature: current.temperature_2m,
+          humidity: current.relative_humidity_2m ?? null,
+          feelsLike: current.apparent_temperature ?? null,
+          precipitation: current.precipitation ?? null,
+          weatherCode: code,
+          condition: describeWeather(code, language),
+          windSpeed: current.wind_speed_10m ?? null,
+          windDirection: current.wind_direction_10m == null
+            ? null
+            : compassDirection(current.wind_direction_10m, language),
+        },
+        today: {
+          maxTemp: daily?.temperature_2m_max?.[0] ?? null,
+          minTemp: daily?.temperature_2m_min?.[0] ?? null,
+          precipitationProbability:
+            daily?.precipitation_probability_max?.[0] ?? null,
+          precipitation: daily?.precipitation_sum?.[0] ?? null,
+          weatherCode: dailyCode,
+          condition: describeWeather(dailyCode, language),
+        },
       });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Weather fetch failed';
-      console.error('Weather /api/weather error:', msg);
-      res.status(502).json({
+    } catch (error) {
+      console.error('Weather API error:', error);
+
+      res.status(500).json({
         error: isHindi
-          ? 'मौसम की जानकारी प्राप्त करने में नेटवर्क समस्या आई।'
-          : 'Network error while fetching live weather data.',
+          ? 'मौसम की जानकारी प्राप्त करने में समस्या आई।'
+          : 'Unable to retrieve weather information.',
       });
     }
   });
 
-  app.post('/api/phone-lookup', async (req, res) => {
-    const body = (req.body ?? {}) as {
-      phoneNumber?: string;
-      defaultCountry?: string;
-      language?: string;
-    };
-    const language = body.language === 'en-US' ? 'en-US' : 'hi-IN';
-    const isHindi = language === 'hi-IN';
-    const rawPhone = typeof body.phoneNumber === 'string' ? body.phoneNumber.trim() : '';
-    const defaultCountry = (
-      typeof body.defaultCountry === 'string' && /^[A-Z]{2}$/.test(body.defaultCountry)
-        ? body.defaultCountry
-        : 'IN'
-    ) as CountryCode;
-
-    if (!rawPhone) {
-      res.status(400).json({
-        error: isHindi
-          ? 'कृपया जांच के लिए फ़ोन नंबर दर्ज करें (जैसे +91 9876543210)।'
-          : 'Please enter a phone number to validate and look up (e.g. +91 9876543210).',
-      });
-      return;
-    }
-
-    const parsed = parsePhoneNumberFromString(rawPhone, defaultCountry);
-    if (!parsed) {
-      res.status(400).json({
-        error: isHindi
-          ? 'फ़ोन नंबर का प्रारूप मान्य नहीं है। कृपया देश कोड के साथ नंबर दर्ज करें।'
-          : 'Unrecognized phone number format. Include a country code such as +91 or +1.',
-      });
-      return;
-    }
-
-    const isValid = parsed.isValid();
-    const isPossible = parsed.isPossible();
-    const numberType = parsed.getType() ?? 'UNKNOWN';
-    const e164 = parsed.number;
-
-    // Public business / spam lookup ONLY via legitimate configured provider; never expose personal identity or private location
-    let publicProvider: string | null = null;
-    let carrier: string | null = null;
-    let spamRisk: string | null = null;
-    let publicNote = '';
-
-    const ipqsKey = process.env.IPQS_API_KEY?.trim();
-    const abstractKey = process.env.ABSTRACT_PHONE_API_KEY?.trim();
-
-    if (isValid && ipqsKey) {
-      try {
-        const ipqsResp = await fetch(
-          `https://www.ipqualityscore.com/api/json/phone/${encodeURIComponent(
-            ipqsKey
-          )}/${encodeURIComponent(e164)}`,
-          { signal: AbortSignal.timeout(7000) }
-        );
-        if (ipqsResp.ok) {
-          const data = (await ipqsResp.json()) as {
-            success?: boolean;
-            carrier?: string;
-            line_type?: string;
-            fraud_score?: number;
-            spammer?: boolean;
-            recent_abuse?: boolean;
-            VOIP?: boolean;
-          };
-          if (data.success) {
-            publicProvider = 'IPQualityScore';
-            carrier = data.carrier || null;
-            const highRisk =
-              Boolean(data.spammer) ||
-              Boolean(data.recent_abuse) ||
-              (typeof data.fraud_score === 'number' && data.fraud_score >= 75);
-            spamRisk = highRisk
-              ? isHindi
-                ? `उच्च स्पैम/जोखिम संकेत (स्कोर ${data.fraud_score ?? 'N/A'})`
-                : `Elevated spam/risk signal (score ${data.fraud_score ?? 'N/A'})`
-              : isHindi
-                ? `कम स्पैम जोखिम (स्कोर ${data.fraud_score ?? 0})`
-                : `Low spam risk (score ${data.fraud_score ?? 0})`;
-            publicNote = data.VOIP
-              ? isHindi
-                ? 'VoIP / वर्चुअल नंबर'
-                : 'VoIP / virtual line detected'
-              : isHindi
-                ? 'सार्वजनिक कैरियर व स्पैम जांच पूर्ण'
-                : 'Public carrier and spam screening completed';
-          }
-        }
-      } catch {
-        publicNote = isHindi
-          ? 'बाहरी स्पैम सेवा से संपर्क नहीं हो सका।'
-          : 'External spam reputation service could not be reached.';
-      }
-    } else if (isValid && abstractKey) {
-      try {
-        const absResp = await fetch(
-          `https://phonevalidation.abstractapi.com/v1/?api_key=${encodeURIComponent(
-            abstractKey
-          )}&phone=${encodeURIComponent(e164)}`,
-          { signal: AbortSignal.timeout(7000) }
-        );
-        if (absResp.ok) {
-          const data = (await absResp.json()) as {
-            carrier?: string;
-            type?: string;
-          };
-          publicProvider = 'AbstractAPI';
-          carrier = data.carrier || null;
-          publicNote = isHindi
-            ? 'सार्वजनिक कैरियर जानकारी प्राप्त हुई (स्पैम स्कोर उपलब्ध नहीं)'
-            : 'Public carrier metadata retrieved (spam score not provided by this plan)';
-        }
-      } catch {
-        publicNote = isHindi
-          ? 'बाहरी नंबर लुकअप सेवा से संपर्क नहीं हो सका।'
-          : 'External phone lookup service could not be reached.';
-      }
-    } else {
-      publicNote = isHindi
-        ? 'संरचनात्मक सत्यापन (libphonenumber) पूर्ण। लाइव सार्वजनिक बिज़नेस/स्पैम डेटाबेस जांच के लिए सर्वर पर IPQS_API_KEY या ABSTRACT_PHONE_API_KEY कॉन्फ़िगर होना आवश्यक है। निजी व्यक्तिगत पहचान या लोकेशन कभी प्रदर्शित नहीं की जाती।'
-        : 'Structural validation (libphonenumber) completed. Live public business/spam database lookup requires IPQS_API_KEY or ABSTRACT_PHONE_API_KEY on the server. Private personal identity and location are never exposed.';
-    }
-
-    res.json({
-      isValid,
-      isPossible,
-      e164,
-      international: parsed.formatInternational(),
-      national: parsed.formatNational(),
-      country: parsed.country ?? 'UNKNOWN',
-      countryCallingCode: `+${parsed.countryCallingCode}`,
-      numberType,
-      publicProvider,
-      carrier,
-      spamRisk,
-      publicNote,
-    });
-  });
-
+  // Development server / Production static files
   if (!isProduction) {
-    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: process.env.DISABLE_HMR !== 'true',
       },
       appType: 'spa',
     });
+
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
+
     app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+
+    app.use((_req, res) => {
       const indexPath = path.join(distDir, 'index.html');
+
       if (fs.existsSync(indexPath)) {
         res.sendFile(indexPath);
       } else {
@@ -819,11 +710,12 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`J.A.R.V.I.S. server listening on http://0.0.0.0:${PORT}`);
+    console.log(`J.A.R.V.I.S. server listening on port ${PORT}`);
+    console.log(`AI provider: Groq (${GROQ_MODEL})`);
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
+startServer().catch((error) => {
+  console.error('Failed to start server:', error);
   process.exit(1);
 });
