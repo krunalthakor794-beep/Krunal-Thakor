@@ -204,6 +204,15 @@ async function startServer() {
   const app = express();
 
   app.use(express.json({ limit: '1mb' }));
+const GOOGLE_REDIRECT_URI =
+  process.env.GOOGLE_REDIRECT_URI ||
+  'https://krunal-thakor.onrender.com/auth/google/callback';
+
+const oauth2Client = new google.auth.OAuth2(
+  process.env.GOOGLE_CLIENT_ID,
+  process.env.GOOGLE_CLIENT_SECRET,
+  GOOGLE_REDIRECT_URI
+);
 
   const configuredOrigins = (process.env.ALLOWED_ORIGINS ?? '')
     .split(',')
