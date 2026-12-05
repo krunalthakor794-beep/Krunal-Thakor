@@ -2,6 +2,16 @@
 import 'dotenv/config';
 import express from 'express';
 import { google } from 'googleapis';
+import pg from 'pg';
+
+const { Pool } = pg;
+
+const db = new Pool({
+  connectionString: process.env.SUPABASE_DB_URL,
+  ssl: {
+    rejectUnauthorized: false
+  }
+});
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
