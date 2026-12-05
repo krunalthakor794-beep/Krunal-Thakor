@@ -214,6 +214,15 @@ async function startServer() {
   const app = express();
 
   app.use(express.json({ limit: '1mb' }));
+app.get('/api/gmail/db-test', async (_req, res) => {
+  try {
+    const result = await db.query('SELECT NOW() AS time');
+    res.json({ success: true, message: 'Database Connected' });
+  } catch (error) {
+    console.error('Database error:', error);
+    res.status(500).json({ success: false, message: 'Database Connection Failed' });
+  }
+});
 const GOOGLE_REDIRECT_URI =
   process.env.GOOGLE_REDIRECT_URI ||
   'https://krunal-thakor.onrender.com/auth/google/callback';
