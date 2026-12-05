@@ -810,9 +810,6 @@ app.get('/auth/google/callback', async (req, res) => {
     if (!gmailSetupReady() || !db) {
       return res.status(503).send('Gmail setup is incomplete.');
     }
-
-    const code = String(req.query.code || '')
-
     const code = String(req.query.code || '');
     const state = String(req.query.state || '');
     const savedState = getCookie(req, 'jarvis_oauth_state');
