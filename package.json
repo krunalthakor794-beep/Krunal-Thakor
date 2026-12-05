@@ -15,7 +15,7 @@
     "cap:sync": "npm run build && cap sync android"
   },
   "dependencies": {
-"pg": "^8.16.3"‚
+"pg": "^8.16.3",
     "@capacitor/android": "^8.6.3",
     "@capacitor/cli": "^8.6.3",
     "@capacitor/core": "^8.6.3",
