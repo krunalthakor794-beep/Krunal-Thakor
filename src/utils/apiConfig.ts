@@ -17,7 +17,12 @@ export function getApiBaseUrl(): string {
     typeof import.meta.env !== 'undefined'
       ? (import.meta.env.VITE_API_BASE_URL as string | undefined)
       : undefined;
-  return normalizeApiBaseUrl(envUrl);
+  // Native APK fallback: keep Android builds connected even if the GitHub
+  // Actions repository variable is missing during the Vite build.
+  const fallbackUrl = isNativeCapacitorRuntime()
+    ? 'https://krunal-thakor.onrender.com'
+    : '';
+  return normalizeApiBaseUrl(envUrl || fallbackUrl);
 }
 
 export function buildApiUrl(routePath: string): string {
