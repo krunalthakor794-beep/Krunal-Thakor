@@ -64,7 +64,7 @@ import {
 } from './utils/whatsappWorkflow';
 
 type GmailVoiceDraft = {
-  step: 'idle' | 'to' | 'subject' | 'body' | 'confirm' | 'search';
+  step: 'idle' | 'to' | 'subject' | 'body' | 'confirm' | 'search' | 'select';
   to: string;
   subject: string;
   body: string;
@@ -138,6 +138,7 @@ export default function App() {
   const [gmailVoiceDraft, setGmailVoiceDraft] = useState<GmailVoiceDraft>({
     step: 'idle', to: '', subject: '', body: '',
   });
+  const gmailSearchResultsRef = useRef<Array<{ id: string }>>([]);
   const gmailVoiceDraftRef = useRef<GmailVoiceDraft>(gmailVoiceDraft);
   gmailVoiceDraftRef.current = gmailVoiceDraft;
   const setGmailVoiceDraftSync = useCallback((next: GmailVoiceDraft) => {
@@ -1630,6 +1631,36 @@ export default function App() {
           const reply = activeLang === 'hi-IN' ? 'ईमेल लिखने की प्रक्रिया रद्द कर दी।' : 'Email composition cancelled.';
           addGmailChatMessage('assistant', reply); speak(reply, activeLang); return;
         }
+        if (gmailDraft.step === 'select') {
+          const ordinalText = trimmed.toLowerCase().trim();
+          const ordinalMatch = ordinalText.match(/\\b(1|2|3|4|5)\\b/);
+          const hindiNumbers: Record<string, number> = { 'पहला': 1, 'पहली': 1, 'एक': 1, 'दूसरा': 2, 'दूसरी': 2, 'दो': 2, 'तीसरा': 3, 'तीसरी': 3, 'तीन': 3, 'चौथा': 4, 'चौथी': 4, 'चार': 4, 'पाँचवाँ': 5, 'पांचवां': 5, 'पाँच': 5, 'पांच': 5 };
+          const ordinal = ordinalMatch ? Number(ordinalMatch[1]) : (hindiNumbers[ordinalText] || 0);
+          const selected = gmailSearchResultsRef.current[ordinal - 1];
+          if (!selected) {
+            const reply = activeLang === 'hi-IN' ? 'कृपया खोज परिणाम में से 1 से 5 तक कोई क्रमांक बताइए।' : 'Please say a result number from 1 to 5.';
+            addGmailChatMessage('assistant', reply); speak(reply, activeLang); return;
+          }
+          setIsThinking(true);
+          try {
+            const response = await fetch(buildApiUrl('/api/gmail/read/' + encodeURIComponent(selected.id)), { credentials: 'include' });
+            const data = await response.json();
+            if (!response.ok || !data.email) throw new Error(data.error || 'Could not read selected email.');
+            const email = data.email;
+            const body = (email.body || cleanEmailText(email.htmlBody || '') || email.snippet || '').slice(0, 5000);
+            const reply = activeLang === 'hi-IN'
+              ? `ईमेल ${ordinal}। भेजने वाला: ${email.from || 'अज्ञात'}। विषय: ${email.subject || 'कोई विषय नहीं'}। संदेश: ${body}`
+              : `Email ${ordinal}. From: ${email.from || 'unknown'}. Subject: ${email.subject || 'No subject'}. Message: ${body}`;
+            addGmailChatMessage('assistant', reply); speak(reply, activeLang);
+          } catch (error) {
+            const reply = error instanceof Error ? error.message : 'Could not read selected email.';
+            addGmailChatMessage('assistant', reply, true); speak(reply, activeLang);
+          } finally {
+            setGmailVoiceDraftSync({ step: 'idle', to: '', subject: '', body: '' });
+            setIsThinking(false);
+          }
+          return;
+        }
         if (gmailDraft.step === 'search') {
           setIsThinking(true);
           try {
@@ -1641,19 +1672,22 @@ export default function App() {
               const reply = activeLang === 'hi-IN' ? 'इस खोज से कोई ईमेल नहीं मिला। दूसरा नाम या शब्द बताकर फिर खोज सकते हैं।' : 'No emails matched that search. Try another name or keyword.';
               addGmailChatMessage('assistant', reply); speak(reply, activeLang);
             } else {
+              gmailSearchResultsRef.current = found.filter((item: {id?: string}) => Boolean(item.id)).map((item: {id: string}) => ({ id: item.id }));
               const lines = found.map((item: {from?: string; subject?: string; date?: string}, index: number) =>
                 `${index + 1}. ${item.subject || 'कोई विषय नहीं'}; ${item.from || 'अज्ञात भेजने वाला'}`
               );
               const reply = activeLang === 'hi-IN'
                 ? `${found.length} ईमेल मिले। ${lines.join('। ')}।`
                 : `Found ${found.length} emails. ${lines.join('. ')}`;
-              addGmailChatMessage('assistant', reply); speak(reply, activeLang);
+              const selectPrompt = activeLang === 'hi-IN' ? 'जिस ईमेल को पढ़ना है, उसका क्रमांक बोलिए—पहला, दूसरा, तीसरा, चौथा या पाँचवाँ।' : 'Say the number of the email you want me to read: 1, 2, 3, 4, or 5.';
+              addGmailChatMessage('assistant', reply + ' ' + selectPrompt); speak(reply + ' ' + selectPrompt, activeLang);
+              setGmailVoiceDraftSync({ step: 'select', to: '', subject: '', body: '' });
             }
           } catch (error) {
             const reply = error instanceof Error ? error.message : 'Gmail search failed.';
             addGmailChatMessage('assistant', reply, true); speak(reply, activeLang);
           } finally {
-            setGmailVoiceDraftSync({ step: 'idle', to: '', subject: '', body: '' });
+            if (gmailVoiceDraftRef.current.step === 'search') setGmailVoiceDraftSync({ step: 'idle', to: '', subject: '', body: '' });
             setIsThinking(false);
           }
           return;
