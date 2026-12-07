@@ -1633,13 +1633,13 @@ export default function App() {
         }
         if (gmailDraft.step === 'select') {
           const ordinalText = trimmed.toLowerCase().trim();
-          const ordinalMatch = ordinalText.match(/\b(1|2|3|4|5)\b/);
+          const ordinalMatch = ordinalText.match(/(?:^|\D)(\d{1,2})(?=\D|$)/);
           const hindiNumbers: Record<string, number> = { 'पहला': 1, 'पहली': 1, 'एक': 1, 'दूसरा': 2, 'दूसरी': 2, 'दो': 2, 'तीसरा': 3, 'तीसरी': 3, 'तीन': 3, 'चौथा': 4, 'चौथी': 4, 'चार': 4, 'पाँचवाँ': 5, 'पांचवां': 5, 'पाँच': 5, 'पांच': 5 };
           const hindiOrdinal = Object.entries(hindiNumbers).find(([word]) => ordinalText.includes(word));
           const ordinal = ordinalMatch ? Number(ordinalMatch[1]) : (hindiOrdinal?.[1] || 0);
           const selected = gmailSearchResultsRef.current[ordinal - 1];
           if (!selected) {
-            const reply = activeLang === 'hi-IN' ? 'कृपया खोज परिणाम में से 1 से 5 तक कोई क्रमांक बताइए।' : 'Please say a result number from 1 to 5.';
+            const reply = activeLang === 'hi-IN' ? 'कृपया उपलब्ध ईमेल में से 1 से ${gmailSearchResultsRef.current.length} तक क्रमांक बताइए।' : `Please say a result number from 1 to ${gmailSearchResultsRef.current.length}.`;
             addGmailChatMessage('assistant', reply); speak(reply, activeLang); return;
           }
           setIsThinking(true);
@@ -1665,7 +1665,7 @@ export default function App() {
         if (gmailDraft.step === 'search') {
           setIsThinking(true);
           try {
-            const response = await fetch(buildApiUrl('/api/gmail/search?q=' + encodeURIComponent(trimmed) + '&maxResults=5'), { credentials: 'include' });
+            const response = await fetch(buildApiUrl('/api/gmail/search?q=' + encodeURIComponent(trimmed) + '&maxResults=50'), { credentials: 'include' });
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Gmail search failed.');
             const found = data.messages || [];
@@ -1674,13 +1674,13 @@ export default function App() {
               addGmailChatMessage('assistant', reply); speak(reply, activeLang);
             } else {
               gmailSearchResultsRef.current = found.filter((item: {id?: string}) => Boolean(item.id)).map((item: {id: string}) => ({ id: item.id }));
-              const lines = found.map((item: {from?: string; subject?: string; date?: string}, index: number) =>
+              const lines = found.slice(0, 10).map((item: {from?: string; subject?: string; date?: string}, index: number) =>
                 `${index + 1}. ${item.subject || 'कोई विषय नहीं'}; ${item.from || 'अज्ञात भेजने वाला'}`
               );
               const reply = activeLang === 'hi-IN'
                 ? `${found.length} ईमेल मिले। ${lines.join('। ')}।`
                 : `Found ${found.length} emails. ${lines.join('. ')}`;
-              const selectPrompt = activeLang === 'hi-IN' ? 'जिस ईमेल को पढ़ना है, उसका क्रमांक बोलिए—पहला, दूसरा, तीसरा, चौथा या पाँचवाँ।' : 'Say the number of the email you want me to read: 1, 2, 3, 4, or 5.';
+              const selectPrompt = activeLang === 'hi-IN' ? `जिस ईमेल को पढ़ना है, उसका क्रमांक 1 से ${gmailSearchResultsRef.current.length} तक बोलिए।` : `Say the email number from 1 to ${gmailSearchResultsRef.current.length}.`;
               addGmailChatMessage('assistant', reply + ' ' + selectPrompt); speak(reply + ' ' + selectPrompt, activeLang);
               setGmailVoiceDraftSync({ step: 'select', to: '', subject: '', body: '' });
             }
