@@ -1006,7 +1006,7 @@ app.get(
 
       const maxResults = Math.min(
         Math.max(Number(req.query.maxResults) || 10, 1),
-        20
+        50
       );
 
       const gmail = await getGmailClient(email);
