@@ -26,6 +26,9 @@ import {
 
 interface SkillsDrawerProps {
   isOpen: boolean;
+  gmailPanelOpen: boolean;
+  onOpenGmail: () => void;
+  onCloseGmail: () => void;
   language: LanguageCode;
   enabledSkillIds: Set<string>;
   onToggleSkill: (skillId: string) => void;
@@ -35,6 +38,9 @@ interface SkillsDrawerProps {
 
 export function SkillsDrawer({
   isOpen,
+  gmailPanelOpen,
+  onOpenGmail,
+  onCloseGmail,
   language,
   enabledSkillIds,
   onToggleSkill,
@@ -49,7 +55,6 @@ export function SkillsDrawer({
   const [isPickingContact, setIsPickingContact] = useState(false);
   const [pickedContactLabel, setPickedContactLabel] = useState<string | null>(null);
   const [showDeveloperSpec, setShowDeveloperSpec] = useState(false);
-  const [showGmailPanel, setShowGmailPanel] = useState(false);
   const isPickingRef = useRef(false);
 
   if (!isOpen) return null;
@@ -206,11 +211,11 @@ export function SkillsDrawer({
                       {isHindi ? 'Google अकाउंट कनेक्ट करके ईमेल पढ़ें और पुष्टि के बाद भेजें।' : 'Connect Google to read emails and send after confirmation.'}
                     </p>
                   </div>
-                  <button type="button" onClick={() => setShowGmailPanel(v => !v)} className="min-h-[40px] rounded-xl bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950">
-                    {showGmailPanel ? (isHindi ? 'बंद करें' : 'Close') : (isHindi ? 'Gmail खोलें' : 'Open Gmail')}
+                  <button type="button" onClick={() => gmailPanelOpen ? onCloseGmail() : onOpenGmail()} className="min-h-[40px] rounded-xl bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950">
+                    {gmailPanelOpen ? (isHindi ? 'बंद करें' : 'Close') : (isHindi ? 'Gmail खोलें' : 'Open Gmail')}
                   </button>
                 </div>
-                {showGmailPanel && <div className="mt-3"><GmailPanel language={language} /></div>}
+                {gmailPanelOpen && <div className="mt-3"><GmailPanel language={language} /></div>}
               </div>
 
               {/* 1. Date & Time + 2. Weather Quick Cards */}
