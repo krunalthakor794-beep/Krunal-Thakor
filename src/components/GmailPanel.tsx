@@ -47,7 +47,12 @@ export function GmailPanel({ language }: GmailPanelProps) {
   const apiFetch = useCallback((path: string, init?: RequestInit) => fetch(buildApiUrl(path), {
     ...init,
     credentials: 'include',
-    headers: init?.headers,
+    headers: {
+      ...(init?.headers || {}),
+      ...(localStorage.getItem('jarvis_gmail_mobile_token')
+        ? { Authorization: `Bearer ${localStorage.getItem('jarvis_gmail_mobile_token')}` }
+        : {}),
+    },
   }), []);
 
   const loadStatus = useCallback(async () => {
@@ -168,7 +173,7 @@ export function GmailPanel({ language }: GmailPanelProps) {
       </div>
 
       {!connected && !loading && (
-        <a href={buildApiUrl('/auth/google')} className="flex min-h-[44px] items-center justify-center rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950">
+        <a href={buildApiUrl('/auth/google?platform=android')} className="flex min-h-[44px] items-center justify-center rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950">
           {isHindi ? 'Google से Gmail कनेक्ट करें' : 'Connect Gmail with Google'}
         </a>
       )}
