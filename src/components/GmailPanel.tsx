@@ -38,7 +38,7 @@ export function GmailPanel({ language }: GmailPanelProps) {
   const apiFetch = useCallback((path: string, init?: RequestInit) => fetch(buildApiUrl(path), {
     ...init,
     credentials: 'include',
-    headers: { ...(init?.headers || {}) },
+    headers: init?.headers,
   }), []);
 
   const loadStatus = useCallback(async () => {
@@ -76,7 +76,7 @@ export function GmailPanel({ language }: GmailPanelProps) {
     } finally {
       setBusy(false);
     }
-  }, [apiFetch, query]);
+  }, [apiFetch]);
 
   useEffect(() => { void loadStatus(); }, [loadStatus]);
 
