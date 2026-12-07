@@ -30,6 +30,27 @@ public class MainActivity extends BridgeActivity {
                 }
             );
         }
+        dispatchGmailOAuthIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        dispatchGmailOAuthIntent(intent);
+    }
+
+    private void dispatchGmailOAuthIntent(Intent intent) {
+        if (intent == null || intent.getData() == null || bridge == null) return;
+        Uri uri = intent.getData();
+        if (!"com.jarvis.voiceassistant".equals(uri.getScheme()) ||
+            !"oauth".equals(uri.getHost()) ||
+            !"/callback".equals(uri.getPath())) return;
+        String code = uri.getQueryParameter("code");
+        if (code == null || !code.matches("[a-fA-F0-9]{64}")) return;
+        String script = "localStorage.setItem('jarvis_pending_gmail_oauth_code','" + code + "');" +
+            "window.dispatchEvent(new CustomEvent('jarvis-gmail-oauth-return',{detail:{code:'" + code + "'}}));";
+        bridge.getWebView().post(() -> bridge.getWebView().evaluateJavascript(script, null));
     }
 
     private boolean handleAndroidIntentUri(String rawUri) {
