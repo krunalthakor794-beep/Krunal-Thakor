@@ -1609,8 +1609,9 @@ export default function App() {
         }]);
       };
       const gmailDraft = gmailVoiceDraftRef.current;
-      const yesIntent = /^(yes|हाँ|हां|जी हाँ|भेज दो|भेजो|send it|confirm|पुष्टि)$/i.test(trimmed);
-      const noIntent = /^(no|नहीं|मत भेजो|रद्द|cancel|stop)$/i.test(trimmed);
+      const confirmationText = trimmed.toLowerCase().replace(/[.,!?।'\"“”‘’]/g, ' ').replace(/\\s+/g, ' ').trim();
+      const yesIntent = /^(?:(?:जी\\s*)?(?:हाँ|हां)(?:\\s+भेज\\s+(?:दो|दीजिए))?|भेज\\s+(?:दो|दीजिए)|भेजो|yes(?:\\s*,?\\s*send\\s+it)?|send\\s+it|confirm|पुष्टि)$/i.test(confirmationText);
+      const noIntent = /^(?:no|नहीं|मत\\s+भेजो|रद्द|cancel|stop)$/i.test(confirmationText);
 
       // Voice Gmail compose workflow: recipient -> subject -> body -> explicit confirmation.
       if (gmailDraft.step !== 'idle') {
