@@ -1086,9 +1086,9 @@ app.get(
           h => h.name?.toLowerCase() === name.toLowerCase()
         )?.value || '';
 
-      const body =
+      const htmlBody = findBody(payload, 'text/html');
+      const textBody =
         findBody(payload, 'text/plain') ||
-        findBody(payload, 'text/html') ||
         result.data.snippet ||
         '';
 
@@ -1101,7 +1101,8 @@ app.get(
           to: header('To'),
           subject: header('Subject'),
           date: header('Date'),
-          body: body.slice(0, 30000),
+          body: textBody.slice(0, 30000),
+          htmlBody: htmlBody.slice(0, 60000),
           snippet: result.data.snippet || '',
         },
       });
