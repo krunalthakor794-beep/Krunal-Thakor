@@ -83,8 +83,10 @@ function isGmailReadIntent(text: string): boolean {
 }
 
 function isGmailComposeIntent(text: string): boolean {
-  return /(write|compose|draft|send|लिखो|लिखना|ईमेल भेज|मेल लिख)/i.test(text) &&
-    /(gmail|email|mail|ईमेल|मेल)/i.test(text);
+  const normalized = text.toLowerCase().replace(/[.,!?।]/g, ' ').replace(/\s+/g, ' ').trim();
+  const hasEmail = /(gmail|google mail|e-?mail|mail|जीमेल|जिमेल|ईमेल|मेल)/i.test(normalized);
+  const hasSendAction = /(write|compose|draft|send|bhej(?:na|o|do|iye)?|likh(?:na|o)?|भेज(?:ना|ो|ें)?|लिखो|लिखना)/i.test(normalized);
+  return hasEmail && hasSendAction;
 }
 
 function isGmailMeaningIntent(text: string): boolean {
