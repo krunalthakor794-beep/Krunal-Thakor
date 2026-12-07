@@ -215,6 +215,11 @@ export default function App() {
       }
     };
     window.addEventListener('jarvis-gmail-oauth-return', handleGmailOAuthReturn);
+    const pendingCode = localStorage.getItem('jarvis_pending_gmail_oauth_code');
+    if (pendingCode) {
+      localStorage.removeItem('jarvis_pending_gmail_oauth_code');
+      void handleGmailOAuthReturn(new CustomEvent('jarvis-gmail-oauth-return', { detail: { code: pendingCode } }));
+    }
     return () => window.removeEventListener('jarvis-gmail-oauth-return', handleGmailOAuthReturn);
   }, []);
 
