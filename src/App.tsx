@@ -197,6 +197,7 @@ export default function App() {
     const handleGmailOAuthReturn = async (event: Event) => {
       const code = (event as CustomEvent<{ code?: string }>).detail?.code;
       if (!code) return;
+      localStorage.removeItem('jarvis_pending_gmail_oauth_code');
       try {
         const response = await fetch(buildApiUrl('/api/gmail/mobile-exchange'), {
           method: 'POST',
