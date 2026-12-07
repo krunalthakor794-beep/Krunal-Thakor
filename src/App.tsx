@@ -75,7 +75,7 @@ function isGmailOpenIntent(text: string): boolean {
 }
 
 function isGmailReadIntent(text: string): boolean {
-  return /(read|check|पढ़ो|पढ़ो|पढ़कर सुनाओ|नया ईमेल|लेटेस्ट ईमेल|inbox पढ़)/i.test(text) &&
+  return /(read|check|meaning|explain|summari[sz]e|मतलब|अर्थ|समझाओ|सारांश|पढ़ो|पढ़ो|पढ़कर सुनाओ|नया ईमेल|लेटेस्ट ईमेल|inbox पढ़)/i.test(text) &&
     /(gmail|email|mail|ईमेल|मेल|इनबॉक्स)/i.test(text);
 }
 
@@ -1586,7 +1586,8 @@ export default function App() {
           addGmailChatMessage('assistant', reply); speak(reply, activeLang); return;
         }
         if (gmailDraft.step === 'to') {
-          const match = trimmed.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+          const spokenAddress = trimmed.toLowerCase().replace(/\s+(at|एट)\s+/g, '@').replace(/\s+(dot|डॉट)\s+/g, '.').replace(/\s+/g, '');
+          const match = spokenAddress.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i);
           if (!match) {
             const reply = activeLang === 'hi-IN' ? 'प्राप्तकर्ता का पूरा ईमेल पता बोलिए, जैसे name@gmail.com।' : 'Please say the full recipient email address, such as name@gmail.com.';
             addGmailChatMessage('assistant', reply); speak(reply, activeLang); return;
