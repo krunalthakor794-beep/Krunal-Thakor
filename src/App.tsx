@@ -64,7 +64,7 @@ import {
 } from './utils/whatsappWorkflow';
 
 type GmailVoiceDraft = {
-  step: 'idle' | 'to' | 'subject' | 'body' | 'confirm';
+  step: 'idle' | 'to' | 'subject' | 'body' | 'confirm' | 'search';
   to: string;
   subject: string;
   body: string;
@@ -80,6 +80,13 @@ function isGmailOpenIntent(text: string): boolean {
 function isGmailReadIntent(text: string): boolean {
   return /(read|check|meaning|explain|summari[sz]e|मतलब|अर्थ|समझाओ|सारांश|पढ़ो|पढ़ो|पढ़कर सुनाओ|नया ईमेल|लेटेस्ट ईमेल|inbox पढ़)/i.test(text) &&
     /(gmail|email|mail|ईमेल|मेल|इनबॉक्स)/i.test(text);
+}
+
+function isGmailSearchIntent(text: string): boolean {
+  const normalized = text.toLowerCase().replace(/[.,!?।]/g, ' ').replace(/\\s+/g, ' ').trim();
+  const hasEmail = /(gmail|google mail|e-?mail|mail|ईमेल|मेल|जीमेल)/i.test(normalized);
+  const hasSearchAction = /(search|find|look for|dhoondh|dhundh|ढूँढ|ढूंढ|खोज)/i.test(normalized);
+  return hasEmail && hasSearchAction;
 }
 
 function isGmailComposeIntent(text: string): boolean {
@@ -1623,6 +1630,34 @@ export default function App() {
           const reply = activeLang === 'hi-IN' ? 'ईमेल लिखने की प्रक्रिया रद्द कर दी।' : 'Email composition cancelled.';
           addGmailChatMessage('assistant', reply); speak(reply, activeLang); return;
         }
+        if (gmailDraft.step === 'search') {
+          setIsThinking(true);
+          try {
+            const response = await fetch(buildApiUrl('/api/gmail/search?q=' + encodeURIComponent(trimmed) + '&maxResults=5'), { credentials: 'include' });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Gmail search failed.');
+            const found = data.messages || [];
+            if (!found.length) {
+              const reply = activeLang === 'hi-IN' ? 'इस खोज से कोई ईमेल नहीं मिला। दूसरा नाम या शब्द बताकर फिर खोज सकते हैं।' : 'No emails matched that search. Try another name or keyword.';
+              addGmailChatMessage('assistant', reply); speak(reply, activeLang);
+            } else {
+              const lines = found.map((item: {from?: string; subject?: string; date?: string}, index: number) =>
+                `${index + 1}. ${item.subject || 'कोई विषय नहीं'}; ${item.from || 'अज्ञात भेजने वाला'}`
+              );
+              const reply = activeLang === 'hi-IN'
+                ? `${found.length} ईमेल मिले। ${lines.join('। ')}। किसी ईमेल को पढ़ने के लिए उसका क्रमांक बताइए।`
+                : `Found ${found.length} emails. ${lines.join('. ')}. Say the number of an email to read it.`;
+              addGmailChatMessage('assistant', reply); speak(reply, activeLang);
+            }
+          } catch (error) {
+            const reply = error instanceof Error ? error.message : 'Gmail search failed.';
+            addGmailChatMessage('assistant', reply, true); speak(reply, activeLang);
+          } finally {
+            setGmailVoiceDraftSync({ step: 'idle', to: '', subject: '', body: '' });
+            setIsThinking(false);
+          }
+          return;
+        }
         if (gmailDraft.step === 'to') {
           const spokenAddress = trimmed.toLowerCase().replace(/\s+(at|एट)\s+/g, '@').replace(/\s+(dot|डॉट)\s+/g, '.').replace(/\s+/g, '');
           const match = spokenAddress.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i);
@@ -1681,6 +1716,14 @@ export default function App() {
         setIsSkillsOpen(true);
         setGmailPanelOpen(true);
         const reply = activeLang === 'hi-IN' ? 'Gmail पैनल खोल रहा हूँ।' : 'Opening your Gmail panel.';
+        addGmailChatMessage('user', trimmed); addGmailChatMessage('assistant', reply); speak(reply, activeLang); return;
+      }
+
+      if (isGmailSearchIntent(trimmed)) {
+        setIsSkillsOpen(true);
+        setGmailPanelOpen(true);
+        setGmailVoiceDraftSync({ step: 'search', to: '', subject: '', body: '' });
+        const reply = activeLang === 'hi-IN' ? 'ठीक है। किस व्यक्ति का ईमेल या कौन सा शब्द खोजूँ? नाम, ईमेल पता या कोई शब्द बताइए।' : 'Sure. Tell me the sender name, email address, or keyword to search for.';
         addGmailChatMessage('user', trimmed); addGmailChatMessage('assistant', reply); speak(reply, activeLang); return;
       }
 
