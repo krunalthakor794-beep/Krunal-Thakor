@@ -13,6 +13,15 @@ interface GmailMessage {
 
 interface GmailEmail extends GmailMessage {
   body: string;
+  htmlBody?: string;
+}
+
+function buildSafeEmailDocument(html: string): string {
+  const policy = '<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src https: data:; style-src &#39;unsafe-inline&#39; https:; font-src https: data:; script-src &#39;none&#39;; connect-src &#39;none&#39;; form-action &#39;none&#39;; base-uri &#39;none&#39;">';
+  if (/<head[\\s>]/i.test(html)) {
+    return html.replace(/<head([^>]*)>/i, (_match, attrs) => '<head' + attrs + '>' + policy);
+  }
+  return '<!doctype html><html><head><meta charset="utf-8">' + policy + '</head><body>' + html + '</body></html>';
 }
 
 interface GmailPanelProps {
@@ -199,7 +208,18 @@ export function GmailPanel({ language }: GmailPanelProps) {
                   <button type="button" onClick={() => setSelected(null)} className="text-xs text-cyan-300">← {isHindi ? 'इनबॉक्स' : 'Inbox'}</button>
                   <p className="text-sm font-semibold text-white">{selected.subject || '(No subject)'}</p>
                   <p className="text-[11px] text-slate-400">{selected.from} · {selected.date}</p>
-                  <pre className="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-200">{selected.body}</pre>
+                  {selected.htmlBody ? (
+                    <iframe
+                      title={selected.subject || 'Email content'}
+                      srcDoc={buildSafeEmailDocument(selected.htmlBody)}
+                      sandbox=""
+                      referrerPolicy="no-referrer"
+                      className="w-full rounded-lg bg-white"
+                      style={{ minHeight: 420, height: 560, border: 0 }}
+                    />
+                  ) : (
+                    <pre className="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-200">{selected.body}</pre>
+                  )}
                 </div>
               ) : (
                 <div className="max-h-64 space-y-2 overflow-y-auto">
