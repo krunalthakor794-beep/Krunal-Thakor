@@ -99,7 +99,11 @@ function createSession(email: string): string {
 function getSessionEmail(req: express.Request): string | null {
   if (!SESSION_SECRET) return null;
 
-  const token = getCookie(req, 'jarvis_session');
+  const authorization = req.headers.authorization || '';
+  const bearer = authorization.startsWith('Bearer ')
+    ? authorization.slice(7).trim()
+    : '';
+  const token = bearer || getCookie(req, 'jarvis_session');
   const parts = token.split('.');
 
   if (parts.length !== 2) return null;
@@ -773,13 +777,32 @@ function gmailSetupReady() {
   );
 }
 
-app.get('/auth/google', (_req, res) => {
+const mobileAuthCodes = new Map<string, { email: string; expiresAt: number }>();
+
+app.post('/api/gmail/mobile-exchange', (req, res) => {
+  const code = typeof req.body?.code === 'string' ? req.body.code : '';
+  const entry = mobileAuthCodes.get(code);
+  if (!entry || entry.expiresAt < Date.now()) {
+    mobileAuthCodes.delete(code);
+    return res.status(401).json({ success: false, error: 'Google login handoff expired. Please connect again.' });
+  }
+  mobileAuthCodes.delete(code);
+  return res.json({
+    success: true,
+    token: createSession(entry.email),
+    email: entry.email,
+  });
+});
+
+app.get('/auth/google', (req, res) => {
   if (!gmailSetupReady()) {
     return res.status(503).send(
       'Gmail setup incomplete. Check database, Google credentials and SESSION_SECRET.'
     );
   }
 
+  const isAndroid = req.query.platform === 'android';
+  setCookie(res, 'jarvis_oauth_platform', isAndroid ? 'android' : 'web', 10 * 60 * 1000);
   const state = crypto.randomBytes(24).toString('hex');
   const signature = signValue(state);
 
@@ -815,6 +838,13 @@ app.get('/auth/google/callback', async (req, res) => {
     const savedState = getCookie(req, 'jarvis_oauth_state');
 
     res.clearCookie('jarvis_oauth_state', {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      path: '/',
+    });
+    const isAndroid = getCookie(req, 'jarvis_oauth_platform') === 'android';
+    res.clearCookie('jarvis_oauth_platform', {
       httpOnly: true,
       secure: true,
       sameSite: 'none',
@@ -882,6 +912,17 @@ app.get('/auth/google/callback', async (req, res) => {
       createSession(email),
       7 * 24 * 60 * 60 * 1000
     );
+
+    if (isAndroid) {
+      const handoffCode = crypto.randomBytes(32).toString('hex');
+      mobileAuthCodes.set(handoffCode, {
+        email,
+        expiresAt: Date.now() + 5 * 60 * 1000,
+      });
+      return res.redirect(
+        `com.jarvis.voiceassistant://oauth/callback?code=${handoffCode}`
+      );
+    }
 
     res.redirect(process.env.APP_URL || '/');
   } catch (error) {
