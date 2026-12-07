@@ -71,7 +71,7 @@ type GmailVoiceDraft = {
 };
 
 function isGmailOpenIntent(text: string): boolean {
-  const normalized = text.toLowerCase().replace(/[.,!?।]/g, ' ').replace(/\\s+/g, ' ').trim();
+  const normalized = text.toLowerCase().replace(/[.,!?।]/g, ' ').replace(/\s+/g, ' ').trim();
   const hasGmail = /\\b(gmail|google mail)\\b|जीमेल|जिमेल|जि मेल|गूगल मेल/i.test(normalized);
   const hasOpenAction = /\\b(open|show|launch|display)\\b|खोल|दिखा|ओपन|लॉन्च/i.test(normalized);
   return hasGmail && hasOpenAction;
@@ -1609,9 +1609,9 @@ export default function App() {
         }]);
       };
       const gmailDraft = gmailVoiceDraftRef.current;
-      const confirmationText = trimmed.toLowerCase().replace(/[.,!?।'\"“”‘’]/g, ' ').replace(/\\s+/g, ' ').trim();
-      const yesIntent = /^(?:(?:जी\\s*)?(?:हाँ|हां)(?:\\s+भेज\\s+(?:दो|दीजिए))?|भेज\\s+(?:दो|दीजिए)|भेजो|yes(?:\\s*,?\\s*send\\s+it)?|send\\s+it|confirm|पुष्टि)$/i.test(confirmationText);
-      const noIntent = /^(?:no|नहीं|मत\\s+भेजो|रद्द|cancel|stop)$/i.test(confirmationText);
+      const confirmationText = trimmed.toLowerCase().replace(/[.,!?।'\"“”‘’]/g, ' ').replace(/\s+/g, ' ').trim();
+      const yesIntent = /^(?:(?:जी\s*)?(?:हाँ|हां)(?:\s+भेज\s+(?:दो|दीजिए))?|भेज\s+(?:दो|दीजिए)|भेजो|yes(?:\s*,?\s*send\s+it)?|send\s+it|confirm|पुष्टि)$/i.test(confirmationText);
+      const noIntent = /^(?:no|नहीं|मत\s+भेजो|रद्द|cancel|stop)$/i.test(confirmationText);
 
       // Voice Gmail compose workflow: recipient -> subject -> body -> explicit confirmation.
       if (gmailDraft.step !== 'idle') {
