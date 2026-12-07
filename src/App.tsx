@@ -1633,9 +1633,10 @@ export default function App() {
         }
         if (gmailDraft.step === 'select') {
           const ordinalText = trimmed.toLowerCase().trim();
-          const ordinalMatch = ordinalText.match(/\\b(1|2|3|4|5)\\b/);
+          const ordinalMatch = ordinalText.match(/\b(1|2|3|4|5)\b/);
           const hindiNumbers: Record<string, number> = { 'पहला': 1, 'पहली': 1, 'एक': 1, 'दूसरा': 2, 'दूसरी': 2, 'दो': 2, 'तीसरा': 3, 'तीसरी': 3, 'तीन': 3, 'चौथा': 4, 'चौथी': 4, 'चार': 4, 'पाँचवाँ': 5, 'पांचवां': 5, 'पाँच': 5, 'पांच': 5 };
-          const ordinal = ordinalMatch ? Number(ordinalMatch[1]) : (hindiNumbers[ordinalText] || 0);
+          const hindiOrdinal = Object.entries(hindiNumbers).find(([word]) => ordinalText.includes(word));
+          const ordinal = ordinalMatch ? Number(ordinalMatch[1]) : (hindiOrdinal?.[1] || 0);
           const selected = gmailSearchResultsRef.current[ordinal - 1];
           if (!selected) {
             const reply = activeLang === 'hi-IN' ? 'कृपया खोज परिणाम में से 1 से 5 तक कोई क्रमांक बताइए।' : 'Please say a result number from 1 to 5.';
