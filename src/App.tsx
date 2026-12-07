@@ -71,7 +71,7 @@ type GmailVoiceDraft = {
 };
 
 function isGmailOpenIntent(text: string): boolean {
-  return /\b(open|show|launch)\s+(my\s+)?gmail\b|gmail\s+(open|khol|kholo)|जीमेल\s*(खोलो|खोलिए|दिखाओ)|गूगल मेल\s*(खोलो|खोलिए)/i.test(text);
+  return /\b(open|show|launch)\s+((my|the)\s+)?gmail\b|gmail\s+(open|khol|kholo)|जीमेल\s*(खोलो|खोलिए|दिखाओ)|गूगल मेल\s*(खोलो|खोलिए)/i.test(text);
 }
 
 function isGmailReadIntent(text: string): boolean {
