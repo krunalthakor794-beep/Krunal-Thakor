@@ -192,6 +192,32 @@ export default function App() {
     };
   }, []);
 
+  // Complete Gmail sign-in when Android returns from the system browser.
+  useEffect(() => {
+    const handleGmailOAuthReturn = async (event: Event) => {
+      const code = (event as CustomEvent<{ code?: string }>).detail?.code;
+      if (!code) return;
+      try {
+        const response = await fetch(buildApiUrl('/api/gmail/mobile-exchange'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code }),
+        });
+        const data = await response.json();
+        if (!response.ok || !data.token) {
+          throw new Error(data.error || 'Gmail login could not be completed.');
+        }
+        localStorage.setItem('jarvis_gmail_mobile_token', data.token);
+        setGmailPanelOpen(true);
+        setBannerError(null);
+      } catch (error) {
+        setBannerError(error instanceof Error ? error.message : 'Gmail login failed.');
+      }
+    };
+    window.addEventListener('jarvis-gmail-oauth-return', handleGmailOAuthReturn);
+    return () => window.removeEventListener('jarvis-gmail-oauth-return', handleGmailOAuthReturn);
+  }, []);
+
   // Keep <html lang="..."> synchronized with selected assistant language
   useEffect(() => {
     document.documentElement.lang = language === 'hi-IN' ? 'hi' : 'en';
