@@ -1645,8 +1645,8 @@ export default function App() {
                 `${index + 1}. ${item.subject || 'कोई विषय नहीं'}; ${item.from || 'अज्ञात भेजने वाला'}`
               );
               const reply = activeLang === 'hi-IN'
-                ? `${found.length} ईमेल मिले। ${lines.join('। ')}। किसी ईमेल को पढ़ने के लिए उसका क्रमांक बताइए।`
-                : `Found ${found.length} emails. ${lines.join('. ')}. Say the number of an email to read it.`;
+                ? `${found.length} ईमेल मिले। ${lines.join('। ')}।`
+                : `Found ${found.length} emails. ${lines.join('. ')}`;
               addGmailChatMessage('assistant', reply); speak(reply, activeLang);
             }
           } catch (error) {
