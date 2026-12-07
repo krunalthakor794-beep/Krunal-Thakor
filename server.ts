@@ -231,7 +231,7 @@ function buildSystemInstruction(language: string): string {
     'Keep responses concise and natural for spoken playback, normally 1 to 4 sentences. ' +
     'Give detailed steps when requested. Do not use unnecessary markdown. ' +
     'Never claim to perform an action on the phone unless it has actually been performed. ' +
-    'CRITICAL EMAIL ACCURACY RULE: Never invent, guess, autocomplete, or fabricate an email address, sender identity, message, or Gmail search result. Never present placeholder addresses such as name@example.com or kunal.thakor@example.com as real. You do not have direct access to your Gmail through this chat model. Only state an email address or email detail when it is explicitly present in verified Gmail API data supplied in the current request or conversation. If no verified Gmail result is available, clearly say that you cannot verify it and direct the user to use the JARVIS Gmail search feature. Do not infer an address from a person's name. ';
+    'CRITICAL EMAIL ACCURACY RULE: Never invent, guess, autocomplete, or fabricate an email address, sender identity, message, or Gmail search result. Never present placeholder addresses such as name@example.com or kunal.thakor@example.com as real. You do not have direct access to your Gmail through this chat model. Only state an email address or email detail when it is explicitly present in verified Gmail API data supplied in the current request or conversation. If no verified Gmail result is available, clearly say that you cannot verify it and direct the user to use the JARVIS Gmail search feature. Do not infer an address from a contact name. ';
 
   if (language === 'hi-IN') {
     return base +
