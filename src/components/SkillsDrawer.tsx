@@ -16,6 +16,7 @@ import {
   WHATSAPP_WEB_URL,
 } from '../skills/appLaunchSkills';
 import { CORE_SKILLS, FUTURE_SKILL_SLOTS } from '../skills/registry';
+import { GmailPanel } from './GmailPanel';
 import type { LanguageCode } from '../types/assistant';
 import {
   getContactPickerEnvironment,
@@ -48,6 +49,7 @@ export function SkillsDrawer({
   const [isPickingContact, setIsPickingContact] = useState(false);
   const [pickedContactLabel, setPickedContactLabel] = useState<string | null>(null);
   const [showDeveloperSpec, setShowDeveloperSpec] = useState(false);
+  const [showGmailPanel, setShowGmailPanel] = useState(false);
   const isPickingRef = useRef(false);
 
   if (!isOpen) return null;
@@ -196,6 +198,21 @@ export function SkillsDrawer({
         <div className="hud-scroll flex-1 overflow-y-auto p-5 space-y-4">
           {activeTab === 'active' ? (
             <>
+              <div className="rounded-2xl border border-cyan-500/20 bg-[#0F1B33]/70 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold text-sky-100">Gmail</h3>
+                    <p className="mt-1 text-xs text-slate-300">
+                      {isHindi ? 'Google अकाउंट कनेक्ट करके ईमेल पढ़ें और पुष्टि के बाद भेजें।' : 'Connect Google to read emails and send after confirmation.'}
+                    </p>
+                  </div>
+                  <button type="button" onClick={() => setShowGmailPanel(v => !v)} className="min-h-[40px] rounded-xl bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950">
+                    {showGmailPanel ? (isHindi ? 'बंद करें' : 'Close') : (isHindi ? 'Gmail खोलें' : 'Open Gmail')}
+                  </button>
+                </div>
+                {showGmailPanel && <div className="mt-3"><GmailPanel language={language} /></div>}
+              </div>
+
               {/* 1. Date & Time + 2. Weather Quick Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* Date & Time */}
