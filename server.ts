@@ -509,8 +509,35 @@ app.post('/api/product/scan', async (req, res) => {
       });
     }
 
-    const analysis = data.choices?.[0]?.message?.content?.trim();
+    let analysis = data.choices?.[0]?.message?.content?.trim();
     if (!analysis) throw new Error('Vision model returned an empty result.');
+
+    // Deterministic validity check: do not let the vision model invent the date arithmetic.
+    // Apply this only when BOTH Mfd (MM/YYYY) and Best Before (N months) are explicitly present in its extraction.
+    const mfdMatch = analysis.match(/\\bMfd\\b[^\\n:：]{0,45}[:：]?\\s*(0?[1-9]|1[0-2])[\\/-](20\\d{2})/i)
+      || analysis.match(/निर्माण(?:\s*\/\s*पैकिंग)?\s*तारीख[^\\n:：]{0,30}[:：]?\\s*(0?[1-9]|1[0-2])[\\/-](20\\d{2})/i);
+    const bestBeforeMatch = analysis.match(/Best\\s*Before(?:\\s*(?:अवधि|duration))?[^\\n]{0,60}?(\\d{1,3})\\s*(?:months?|महीने|माह)/i)
+      || analysis.match(/बेस्ट\\s*बिफोर[^\\n]{0,50}?(\\d{1,3})\\s*(?:महीने|माह)/i);
+
+    if (mfdMatch && bestBeforeMatch) {
+      const mfdMonth = Number(mfdMatch[1]);
+      const mfdYear = Number(mfdMatch[2]);
+      const durationMonths = Number(bestBeforeMatch[1]);
+      if (durationMonths > 0 && durationMonths <= 240) {
+        const expiryMonthIndex = (mfdYear * 12) + (mfdMonth - 1) + durationMonths;
+        const expiryYear = Math.floor(expiryMonthIndex / 12);
+        const expiryMonth = (expiryMonthIndex % 12) + 1;
+        const lastDay = new Date(Date.UTC(expiryYear, expiryMonth, 0)).getUTCDate();
+        const expiryEnd = `${expiryYear}-${String(expiryMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+        const isExpired = expiryEnd < today;
+
+        const automaticVerdict = language === 'hi-IN'
+          ? `\\n\\n**JARVIS की स्वचालित तारीख जाँच:** Mfd ${String(mfdMonth).padStart(2, '0')}/${mfdYear} + Best Before ${durationMonths} महीने = ${String(expiryMonth).padStart(2, '0')}/${expiryYear} के अंतिम दिन तक (${expiryEnd})। आज की तारीख ${today} है। ${isExpired ? '**Best Before अवधि समाप्त हो चुकी है।**' : '**Best Before अवधि अभी समाप्त नहीं हुई है।**'}`
+          : `\\n\\n**JARVIS automatic date check:** Mfd ${String(mfdMonth).padStart(2, '0')}/${mfdYear} + Best Before ${durationMonths} months = through the last day of ${String(expiryMonth).padStart(2, '0')}/${expiryYear} (${expiryEnd}). Today's date is ${today}. ${isExpired ? '**The Best Before period has ended.**' : '**The Best Before period has not ended yet.**'}`;
+
+        analysis += automaticVerdict;
+      }
+    }
 
     return res.json({ success: true, analysis, checkedDate: today });
   } catch (error: any) {
