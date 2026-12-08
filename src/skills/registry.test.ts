@@ -197,7 +197,7 @@ test('instagram and whatsapp skills match commands and provide authentic URLs', 
     requestLocation: async () => ({ lat: 0, lon: 0 }),
     userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36',
   });
-  assert.equal(waRes.actionLinks?.[0]?.href, 'https://wa.me/');
+  assert.equal(waRes.actionLinks?.[0]?.href, 'whatsapp://send');
   assert.equal(waRes.actionLinks?.[0]?.isExternal, true);
   assert.equal(waRes.actionLinks?.[1]?.href, WHATSAPP_WEB_URL);
   assert.equal(getWhatsAppAppHref('Mozilla/5.0 (iPhone)'), 'whatsapp://send');
