@@ -1,7 +1,6 @@
 import { type FormEvent, useRef, useState } from 'react';
 import {
   Clock,
-  CloudSun,
   Contact,
   ExternalLink,
   Layers,
@@ -13,7 +12,6 @@ import {
 import {
   getWhatsAppAppHref,
   INSTAGRAM_URL,
-  WHATSAPP_WEB_URL,
 } from '../skills/appLaunchSkills';
 import { CORE_SKILLS, FUTURE_SKILL_SLOTS } from '../skills/registry';
 import { GmailPanel } from './GmailPanel';
@@ -48,7 +46,6 @@ export function SkillsDrawer({
   onClose,
 }: SkillsDrawerProps) {
   const [activeTab, setActiveTab] = useState<'active' | 'future'>('active');
-  const [weatherCity, setWeatherCity] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
   const [contactNotice, setContactNotice] = useState<string | null>(null);
   const [contactBlockedTopLevel, setContactBlockedTopLevel] = useState(false);
@@ -62,18 +59,6 @@ export function SkillsDrawer({
   const isHindi = language === 'hi-IN';
   const whatsappAppHref = getWhatsAppAppHref();
 
-  const handleWeatherCitySubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const city = weatherCity.trim();
-    if (!city) return;
-    onRunSkillCommand(
-      isHindi ? `${city} का मौसम` : `Weather in ${city}`,
-      'weather',
-      { city }
-    );
-    setWeatherCity('');
-    onClose();
-  };
 
   const handlePhoneLookupSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -203,21 +188,6 @@ export function SkillsDrawer({
         <div className="hud-scroll flex-1 overflow-y-auto p-5 space-y-4">
           {activeTab === 'active' ? (
             <>
-              <div className="rounded-2xl border border-cyan-500/20 bg-[#0F1B33]/70 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h3 className="font-semibold text-sky-100">Gmail</h3>
-                    <p className="mt-1 text-xs text-slate-300">
-                      {isHindi ? 'Google अकाउंट कनेक्ट करके ईमेल पढ़ें और पुष्टि के बाद भेजें।' : 'Connect Google to read emails and send after confirmation.'}
-                    </p>
-                  </div>
-                  <button type="button" onClick={() => gmailPanelOpen ? onCloseGmail() : onOpenGmail()} className="min-h-[40px] rounded-xl bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950">
-                    {gmailPanelOpen ? (isHindi ? 'बंद करें' : 'Close') : (isHindi ? 'Gmail खोलें' : 'Open Gmail')}
-                  </button>
-                </div>
-                {gmailPanelOpen && <div className="mt-3"><GmailPanel language={language} /></div>}
-              </div>
-
               {/* 1. Date & Time + 2. Weather Quick Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* Date & Time */}
@@ -249,58 +219,20 @@ export function SkillsDrawer({
                   </button>
                 </div>
 
-                {/* Live Weather */}
-                <div className="flex flex-col justify-between rounded-2xl border border-cyan-500/20 bg-[#0F1B33]/70 p-4">
+              <div className="rounded-2xl border border-cyan-500/20 bg-[#0F1B33]/70 p-4">
+                <div className="flex items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 font-semibold text-sky-100">
-                      <CloudSun className="h-4 w-4 text-cyan-400" aria-hidden="true" />
-                      <span>{isHindi ? 'लाइव मौसम (Weather)' : 'Live Weather'}</span>
-                    </div>
-                    <p className="mt-1.5 text-xs text-slate-300 leading-relaxed">
-                      {isHindi
-                        ? 'स्थानीय मौसम के लिए टैप करने पर ही लोकेशन अनुमति मांगी जाएगी।'
-                        : 'Requests GPS permission only when tapped, or search any city below.'}
+                    <h3 className="font-semibold text-sky-100">Gmail</h3>
+                    <p className="mt-1 text-xs text-slate-300">
+                      {isHindi ? 'ईमेल पढ़ने और पुष्टि के बाद भेजने के लिए Gmail खोलें।' : 'Open Gmail to read emails and send after confirmation.'}
                     </p>
                   </div>
-                  <div className="mt-3 space-y-2">
-                    <button
-                      type="button"
-                      data-testid="skill-btn-weather-gps"
-                      onClick={() => {
-                        onRunSkillCommand(
-                          isHindi ? 'मेरे स्थान का मौसम बताओ' : 'Weather at my current location',
-                          'weather',
-                          { useCurrentLocation: 'true' }
-                        );
-                        onClose();
-                      }}
-                      className="min-h-[44px] w-full rounded-xl bg-cyan-500 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-950 hover:bg-cyan-400 transition-colors"
-                    >
-                      {isHindi ? 'मेरे स्थान का मौसम' : 'Use Current Location'}
-                    </button>
-
-                    <form onSubmit={handleWeatherCitySubmit} className="flex gap-1.5">
-                      <label htmlFor="weather-city-input" className="sr-only">
-                        {isHindi ? 'शहर का नाम' : 'City name'}
-                      </label>
-                      <input
-                        id="weather-city-input"
-                        type="text"
-                        value={weatherCity}
-                        onChange={(e) => setWeatherCity(e.target.value)}
-                        placeholder={isHindi ? 'शहर (जैसे Ahmedabad)' : 'City (e.g. Ahmedabad)'}
-                        className="min-h-[40px] flex-1 rounded-xl border border-cyan-500/25 bg-[#060A13] px-3 text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!weatherCity.trim()}
-                        className="min-h-[40px] rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3 text-xs font-semibold text-cyan-100 hover:bg-cyan-500/25 disabled:opacity-40"
-                      >
-                        {isHindi ? 'देखें' : 'Go'}
-                      </button>
-                    </form>
-                  </div>
+                  <button type="button" data-testid="skill-btn-gmail" onClick={() => gmailPanelOpen ? onCloseGmail() : onOpenGmail()} className="min-h-[40px] rounded-xl bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950">
+                    {gmailPanelOpen ? (isHindi ? 'बंद करें' : 'Close') : (isHindi ? 'Gmail खोलें' : 'Open Gmail')}
+                  </button>
                 </div>
+                {gmailPanelOpen && <div className="mt-3"><GmailPanel language={language} /></div>}
+              </div>
               </div>
 
               {/* 3. Phone Number Identity Lookup */}
