@@ -807,38 +807,44 @@ app.get('/api/weather', async (req, res) => {
       '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,weather_code' +
       '&forecast_days=1&timezone=auto';
 
-    let weatherResponse = await fetch(
-      forecastUrl,
-      { signal: AbortSignal.timeout(15000) }
-    );
+    // Open-Meteo's public forecast API is api.open-meteo.com.
+    // customer-api.open-meteo.com requires a customer API key, so do not use it as a public fallback.
+    let weatherResponse: Response | null = null;
+    let lastWeatherError = '';
 
-    // Retry through Open-Meteo's documented customer API host if the primary host fails.
-    if (!weatherResponse.ok) {
-      const firstBody = await weatherResponse.text().catch(() => '');
-      console.error('Open-Meteo primary forecast error:', {
-        status: weatherResponse.status,
-        body: firstBody.slice(0, 1000),
-      });
-      const backupUrl = forecastUrl.replace(
-        'https://api.open-meteo.com',
-        'https://customer-api.open-meteo.com'
-      );
-      weatherResponse = await fetch(
-        backupUrl,
-        { signal: AbortSignal.timeout(15000) }
-      );
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        weatherResponse = await fetch(
+          forecastUrl,
+          { signal: AbortSignal.timeout(25000) }
+        );
+        if (weatherResponse.ok) break;
+
+        lastWeatherError = await weatherResponse.text().catch(() => '');
+        console.error('Open-Meteo forecast response error:', {
+          attempt,
+          status: weatherResponse.status,
+          body: lastWeatherError.slice(0, 1000),
+        });
+      } catch (fetchError: any) {
+        lastWeatherError = fetchError?.message || String(fetchError);
+        console.error('Open-Meteo forecast network error:', {
+          attempt,
+          error: lastWeatherError,
+        });
+      }
+
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+      }
     }
 
-    if (!weatherResponse.ok) {
-      const errorBody = await weatherResponse.text().catch(() => '');
-      console.error('Open-Meteo backup forecast error:', {
-        status: weatherResponse.status,
-        body: errorBody.slice(0, 1000),
-      });
+    if (!weatherResponse?.ok) {
       return res.status(502).json({
         error: hindi
-          ? 'मौसम सेवा अभी जवाब नहीं दे रही। कृपया थोड़ी देर बाद फिर प्रयास करें।'
-          : 'Weather service is temporarily unavailable. Please try again shortly.',
+          ? 'मौसम सेवा से कनेक्शन नहीं हो पा रहा। कृपया थोड़ी देर बाद फिर प्रयास करें।'
+          : 'Could not connect to the weather service. Please try again shortly.',
+        details: lastWeatherError.slice(0, 300),
       });
     }
 
