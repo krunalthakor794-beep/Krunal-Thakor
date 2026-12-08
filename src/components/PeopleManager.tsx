@@ -160,7 +160,15 @@ export function PeopleManager({ isOpen, language, onClose, onSpeak }: PeopleMana
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="text-xs text-slate-300">{hi ? 'नाम *' : 'Name *'}<input value={name} onChange={e => setName(e.target.value)} placeholder={hi ? 'जैसे राहुल शर्मा' : 'e.g. Rahul Sharma'} className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-white outline-none focus:border-cyan-400"/></label>
             <label className="text-xs text-slate-300">{hi ? 'मोबाइल नंबर' : 'Phone number'}<input value={phone} onChange={e => setPhone(e.target.value)} inputMode="tel" placeholder="+91..." className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-white outline-none focus:border-cyan-400"/></label>
-            <label className="text-xs text-slate-300">{hi ? 'जन्मदिन (DD/MM/YYYY)' : 'Birthday (DD/MM/YYYY)'}<input type="text" inputMode="numeric" value={birthdayInput} onChange={e => setBirthdayInput(e.target.value)} placeholder="15/05/1980" maxLength={10} className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-white outline-none focus:border-cyan-400"/></label>
+            <label className="text-xs text-slate-300">{hi ? 'जन्मदिन (DD/MM/YYYY)' : 'Birthday (DD/MM/YYYY)'}<input type="text" inputMode="numeric" value={birthdayInput} onChange={e => {
+              const digits = e.target.value.replace(/\\D/g, '').slice(0, 8);
+              const formatted = digits.length > 4
+                ? `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+                : digits.length > 2
+                  ? `${digits.slice(0, 2)}/${digits.slice(2)}`
+                  : digits;
+              setBirthdayInput(formatted);
+            }} placeholder="15/05/1980" maxLength={10} className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-white outline-none focus:border-cyan-400"/></label>
             <label className="text-xs text-slate-300">{hi ? 'ग्रुप' : 'Group'}<select value={group} onChange={e => setGroup(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-white outline-none focus:border-cyan-400"><option value="Family">Family / परिवार</option><option value="Office">Office / ऑफिस</option><option value="Friends">Friends / दोस्त</option><option value="Relatives">Relatives / रिश्तेदार</option><option value="Other">Other / अन्य</option></select></label>
           </div>
           <label className="block text-xs text-slate-300">{hi ? 'फोटो (वैकल्पिक)' : 'Photo (optional)'}<input type="file" accept="image/*" onChange={async e => { const file = e.target.files?.[0]; if (file) { try { setPhoto(await resizePhoto(file)); setError(''); } catch (err) { setError(err instanceof Error ? err.message : 'Photo error'); } } }} className="mt-1 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-cyan-500/20 file:px-3 file:py-2 file:text-cyan-100"/></label>
