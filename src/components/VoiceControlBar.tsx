@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { Mic, MicOff, Radio, Send, Square, Volume2, VolumeX } from 'lucide-react';
+import { Camera, Mic, MicOff, Radio, Send, Square, Volume2, VolumeX } from 'lucide-react';
 import type { LanguageCode, MicPermissionState } from '../types/assistant';
 import { getLocalizedCopy } from '../utils/jarvisLogic';
 
@@ -21,6 +21,7 @@ interface VoiceControlBarProps {
   onStopSpeaking: () => void;
   onToggleMute: () => void;
   inputRef: React.RefObject<HTMLInputElement | null>;
+  onSelectImage: (file: File) => void;
 }
 
 export function VoiceControlBar({
@@ -41,9 +42,11 @@ export function VoiceControlBar({
   onStopSpeaking,
   onToggleMute,
   inputRef,
+  onSelectImage,
 }: VoiceControlBarProps) {
   const copy = getLocalizedCopy(language);
   const micDisabled = !recognitionSupported || permissionState === 'unsupported';
+  const imageInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -164,6 +167,30 @@ export function VoiceControlBar({
         <label htmlFor="jarvis-text-input" className="sr-only">
           {copy.inputPlaceholder}
         </label>
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          disabled={isThinking}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) onSelectImage(file);
+            event.currentTarget.value = '';
+          }}
+          aria-label={language === 'hi-IN' ? 'प्रोडक्ट फोटो स्कैन करें' : 'Scan product photo'}
+        />
+        <button
+          type="button"
+          onClick={() => imageInputRef.current?.click()}
+          disabled={isThinking}
+          aria-label={language === 'hi-IN' ? 'प्रोडक्ट फोटो स्कैन करें' : 'Scan product photo'}
+          title={language === 'hi-IN' ? 'प्रोडक्ट फोटो स्कैन करें' : 'Scan product photo'}
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-500/30 text-cyan-200 hover:bg-cyan-500/10 disabled:opacity-50"
+        >
+          <Camera className="h-5 w-5" aria-hidden="true" />
+        </button>
         <input
           id="jarvis-text-input"
           ref={inputRef}
