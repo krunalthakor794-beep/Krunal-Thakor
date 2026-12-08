@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Cake, ContactRound, Plus, Search, Trash2, X } from 'lucide-react';
+import { Cake, ContactRound, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import type { LanguageCode } from '../types/assistant';
 
 type Person = {
@@ -63,6 +63,7 @@ export function PeopleManager({ isOpen, language, onClose, onSpeak }: PeopleMana
   const [photo, setPhoto] = useState('');
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -134,22 +135,43 @@ export function PeopleManager({ isOpen, language, onClose, onSpeak }: PeopleMana
       birthdayISO = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     }
     const next: Person = {
-      id: crypto.randomUUID(),
+      id: editingId || crypto.randomUUID(),
       name: name.trim(),
       phone: phone.trim(),
       birthday: birthdayISO,
       group,
       photo,
     };
-    setPeople(prev => [next, ...prev]);
+    setPeople(prev => editingId ? prev.map(person => person.id === editingId ? next : person) : [next, ...prev]);
     setName('');
     setPhone('');
     setBirthday('');
     setBirthdayInput('');
     setGroup('Family');
     setPhoto('');
+    setEditingId(null);
     setError('');
-    onSpeak(hi ? `${next.name} का संपर्क सेव कर दिया गया है।` : `${next.name}'s contact has been saved.`, language);
+    onSpeak(hi ? `${next.name} का संपर्क ${editingId ? 'अपडेट' : 'सेव'} कर दिया गया है।` : `${next.name}'s contact has been ${editingId ? 'updated' : 'saved'}.`, language);
+  };
+
+  const startEdit = (person: Person) => {
+    setEditingId(person.id);
+    setName(person.name);
+    setPhone(person.phone);
+    setBirthdayInput(person.birthday ? `${person.birthday.slice(8, 10)}${person.birthday.slice(5, 7)}${person.birthday.slice(0, 4)}` : '');
+    setGroup(person.group);
+    setPhoto(person.photo);
+    setError('');
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setName('');
+    setPhone('');
+    setBirthdayInput('');
+    setGroup('Family');
+    setPhoto('');
+    setError('');
   };
 
   return (
@@ -172,14 +194,14 @@ export function PeopleManager({ isOpen, language, onClose, onSpeak }: PeopleMana
           <label className="block text-xs text-slate-300">{hi ? 'फोटो (वैकल्पिक)' : 'Photo (optional)'}<input type="file" accept="image/*" onChange={async e => { const file = e.target.files?.[0]; if (file) { try { setPhoto(await resizePhoto(file)); setError(''); } catch (err) { setError(err instanceof Error ? err.message : 'Photo error'); } } }} className="mt-1 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-cyan-500/20 file:px-3 file:py-2 file:text-cyan-100"/></label>
           {photo && <img src={photo} alt="Selected contact" className="h-16 w-16 rounded-xl object-cover"/>}
           {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
-          <button type="button" onClick={savePerson} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 px-4 text-sm font-semibold text-slate-950 hover:bg-cyan-400"><Plus className="h-4 w-4"/>{hi ? 'संपर्क सेव करें' : 'Save contact'}</button>
+          <div className="flex gap-2"><button type="button" onClick={savePerson} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-cyan-500 px-4 text-sm font-semibold text-slate-950 hover:bg-cyan-400"><Plus className="h-4 w-4"/>{editingId ? (hi ? 'बदलाव सेव करें' : 'Save changes') : (hi ? 'संपर्क सेव करें' : 'Save contact')}</button>{editingId && <button type="button" onClick={cancelEdit} className="min-h-11 rounded-xl border border-slate-600 px-4 text-sm text-slate-200">{hi ? 'रद्द करें' : 'Cancel'}</button>}</div>
           <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3"><Search className="h-4 w-4 text-slate-400"/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={hi ? 'नाम या ग्रुप खोजें' : 'Search name or group'} className="min-h-10 flex-1 bg-transparent text-sm text-white outline-none"/></div>
           <div className="space-y-2">
             {visiblePeople.length === 0 && <p className="py-5 text-center text-sm text-slate-400">{hi ? 'अभी कोई संपर्क सेव नहीं है।' : 'No saved contacts yet.'}</p>}
             {visiblePeople.map(person => <article key={person.id} className="flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-900/70 p-3">
               {person.photo ? <img src={person.photo} alt="" className="h-12 w-12 rounded-full object-cover"/> : <div className="flex h-12 w-12 items-center justify-center rounded-full bg-cyan-950 text-cyan-200"><ContactRound className="h-5 w-5"/></div>}
               <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white">{person.name}</p><p className="text-xs text-slate-400">{person.group}{person.birthday ? ` · 🎂 ${person.birthday.slice(8, 10)}/${person.birthday.slice(5, 7)}/${person.birthday.slice(0, 4)}` : ''}</p>{person.phone && <p className="text-xs text-slate-400">{person.phone}</p>}</div>
-              <button type="button" onClick={() => setPeople(prev => prev.filter(p => p.id !== person.id))} className="rounded-lg p-2 text-rose-300 hover:bg-rose-500/10" aria-label={hi ? 'संपर्क हटाएँ' : 'Delete contact'}><Trash2 className="h-4 w-4"/></button>
+              <button type="button" onClick={() => startEdit(person)} className="rounded-lg p-2 text-cyan-200 hover:bg-cyan-500/10" aria-label={hi ? 'संपर्क बदलें' : 'Edit contact'}><Pencil className="h-4 w-4"/></button><button type="button" onClick={() => setPeople(prev => prev.filter(p => p.id !== person.id))} className="rounded-lg p-2 text-rose-300 hover:bg-rose-500/10" aria-label={hi ? 'संपर्क हटाएँ' : 'Delete contact'}><Trash2 className="h-4 w-4"/></button>
             </article>)}
           </div>
           <p className="flex items-center gap-2 text-xs text-slate-500"><Cake className="h-4 w-4"/>{hi ? 'जन्मदिन रिमाइंडर: एक दिन पहले और जन्मदिन वाले दिन।' : 'Birthday reminders: one day before and on the birthday.'}</p>
