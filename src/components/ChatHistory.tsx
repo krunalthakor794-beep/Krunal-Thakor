@@ -387,7 +387,7 @@ export function ChatHistory({
                         <a
                           key={idx}
                           href={link.href}
-                          target={link.isExternal && /^https?:\\/\\//i.test(link.href) ? '_blank' : undefined}
+                          target={link.isExternal && /^https?:\/\//i.test(link.href) ? '_blank' : undefined}
                           rel={link.isExternal && /^https?:\\/\\//i.test(link.href) ? 'noopener noreferrer' : undefined}
                           onClick={() => onActionLinkClick?.(link)}
                           className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
