@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import { useRef, type FormEvent } from 'react';
 import { Camera, Mic, MicOff, Radio, Send, Square, Volume2, VolumeX } from 'lucide-react';
 import type { LanguageCode, MicPermissionState } from '../types/assistant';
 import { getLocalizedCopy } from '../utils/jarvisLogic';
@@ -46,7 +46,7 @@ export function VoiceControlBar({
 }: VoiceControlBarProps) {
   const copy = getLocalizedCopy(language);
   const micDisabled = !recognitionSupported || permissionState === 'unsupported';
-  const imageInputRef = React.useRef<HTMLInputElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
