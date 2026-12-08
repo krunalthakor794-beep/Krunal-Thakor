@@ -58,6 +58,7 @@ export function PeopleManager({ isOpen, language, onClose, onSpeak }: PeopleMana
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [birthday, setBirthday] = useState('');
+  const [birthdayInput, setBirthdayInput] = useState('');
   const [group, setGroup] = useState('Family');
   const [photo, setPhoto] = useState('');
   const [query, setQuery] = useState('');
@@ -109,11 +110,28 @@ export function PeopleManager({ isOpen, language, onClose, onSpeak }: PeopleMana
       setError(hi ? 'व्यक्ति का नाम लिखें।' : "Enter the person's name.");
       return;
     }
+    let birthdayISO = '';
+    if (birthdayInput.trim()) {
+      const match = birthdayInput.trim().match(/^(\\d{2})\\/(\\d{2})\\/(\\d{4})$/);
+      if (!match) {
+        setError(hi ? 'जन्मदिन DD/MM/YYYY में लिखें, जैसे 15/05/1980।' : 'Enter birthday as DD/MM/YYYY, e.g. 15/05/1980.');
+        return;
+      }
+      const day = Number(match[1]);
+      const month = Number(match[2]);
+      const year = Number(match[3]);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+        setError(hi ? 'जन्मदिन की तारीख सही नहीं है।' : 'Please enter a valid birthday date.');
+        return;
+      }
+      birthdayISO = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
     const next: Person = {
       id: crypto.randomUUID(),
       name: name.trim(),
       phone: phone.trim(),
-      birthday,
+      birthday: birthdayISO,
       group,
       photo,
     };
@@ -121,6 +139,7 @@ export function PeopleManager({ isOpen, language, onClose, onSpeak }: PeopleMana
     setName('');
     setPhone('');
     setBirthday('');
+    setBirthdayInput('');
     setGroup('Family');
     setPhoto('');
     setError('');
@@ -141,7 +160,7 @@ export function PeopleManager({ isOpen, language, onClose, onSpeak }: PeopleMana
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="text-xs text-slate-300">{hi ? 'नाम *' : 'Name *'}<input value={name} onChange={e => setName(e.target.value)} placeholder={hi ? 'जैसे राहुल शर्मा' : 'e.g. Rahul Sharma'} className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-white outline-none focus:border-cyan-400"/></label>
             <label className="text-xs text-slate-300">{hi ? 'मोबाइल नंबर' : 'Phone number'}<input value={phone} onChange={e => setPhone(e.target.value)} inputMode="tel" placeholder="+91..." className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-white outline-none focus:border-cyan-400"/></label>
-            <label className="text-xs text-slate-300">{hi ? 'जन्मदिन' : 'Birthday'}<input type="date" value={birthday} onChange={e => setBirthday(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-white outline-none focus:border-cyan-400"/></label>
+            <label className="text-xs text-slate-300">{hi ? 'जन्मदिन (DD/MM/YYYY)' : 'Birthday (DD/MM/YYYY)'}<input type="text" inputMode="numeric" value={birthdayInput} onChange={e => setBirthdayInput(e.target.value)} placeholder="15/05/1980" maxLength={10} className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-white outline-none focus:border-cyan-400"/></label>
             <label className="text-xs text-slate-300">{hi ? 'ग्रुप' : 'Group'}<select value={group} onChange={e => setGroup(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-white outline-none focus:border-cyan-400"><option value="Family">Family / परिवार</option><option value="Office">Office / ऑफिस</option><option value="Friends">Friends / दोस्त</option><option value="Relatives">Relatives / रिश्तेदार</option><option value="Other">Other / अन्य</option></select></label>
           </div>
           <label className="block text-xs text-slate-300">{hi ? 'फोटो (वैकल्पिक)' : 'Photo (optional)'}<input type="file" accept="image/*" onChange={async e => { const file = e.target.files?.[0]; if (file) { try { setPhoto(await resizePhoto(file)); setError(''); } catch (err) { setError(err instanceof Error ? err.message : 'Photo error'); } } }} className="mt-1 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-cyan-500/20 file:px-3 file:py-2 file:text-cyan-100"/></label>
@@ -153,7 +172,7 @@ export function PeopleManager({ isOpen, language, onClose, onSpeak }: PeopleMana
             {visiblePeople.length === 0 && <p className="py-5 text-center text-sm text-slate-400">{hi ? 'अभी कोई संपर्क सेव नहीं है।' : 'No saved contacts yet.'}</p>}
             {visiblePeople.map(person => <article key={person.id} className="flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-900/70 p-3">
               {person.photo ? <img src={person.photo} alt="" className="h-12 w-12 rounded-full object-cover"/> : <div className="flex h-12 w-12 items-center justify-center rounded-full bg-cyan-950 text-cyan-200"><ContactRound className="h-5 w-5"/></div>}
-              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white">{person.name}</p><p className="text-xs text-slate-400">{person.group}{person.birthday ? ` · 🎂 ${person.birthday}` : ''}</p>{person.phone && <p className="text-xs text-slate-400">{person.phone}</p>}</div>
+              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white">{person.name}</p><p className="text-xs text-slate-400">{person.group}{person.birthday ? ` · 🎂 ${person.birthday.slice(8, 10)}/${person.birthday.slice(5, 7)}/${person.birthday.slice(0, 4)}` : ''}</p>{person.phone && <p className="text-xs text-slate-400">{person.phone}</p>}</div>
               <button type="button" onClick={() => setPeople(prev => prev.filter(p => p.id !== person.id))} className="rounded-lg p-2 text-rose-300 hover:bg-rose-500/10" aria-label={hi ? 'संपर्क हटाएँ' : 'Delete contact'}><Trash2 className="h-4 w-4"/></button>
             </article>)}
           </div>
