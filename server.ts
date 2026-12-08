@@ -807,14 +807,38 @@ app.get('/api/weather', async (req, res) => {
       '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,weather_code' +
       '&forecast_days=1&timezone=auto';
 
-    const weatherResponse = await fetch(
+    let weatherResponse = await fetch(
       forecastUrl,
-      { signal: AbortSignal.timeout(10000) }
+      { signal: AbortSignal.timeout(15000) }
     );
 
+    // Retry through Open-Meteo's documented customer API host if the primary host fails.
     if (!weatherResponse.ok) {
+      const firstBody = await weatherResponse.text().catch(() => '');
+      console.error('Open-Meteo primary forecast error:', {
+        status: weatherResponse.status,
+        body: firstBody.slice(0, 1000),
+      });
+      const backupUrl = forecastUrl.replace(
+        'https://api.open-meteo.com',
+        'https://customer-api.open-meteo.com'
+      );
+      weatherResponse = await fetch(
+        backupUrl,
+        { signal: AbortSignal.timeout(15000) }
+      );
+    }
+
+    if (!weatherResponse.ok) {
+      const errorBody = await weatherResponse.text().catch(() => '');
+      console.error('Open-Meteo backup forecast error:', {
+        status: weatherResponse.status,
+        body: errorBody.slice(0, 1000),
+      });
       return res.status(502).json({
-        error: 'Weather service unavailable.',
+        error: hindi
+          ? 'मौसम सेवा अभी जवाब नहीं दे रही। कृपया थोड़ी देर बाद फिर प्रयास करें।'
+          : 'Weather service is temporarily unavailable. Please try again shortly.',
       });
     }
 
@@ -830,33 +854,58 @@ app.get('/api/weather', async (req, res) => {
 
     const code = current.weather_code ?? -1;
 
+    const conditionLabel = describeWeather(code, language);
+    const windDirectionLabel = current.wind_direction_10m == null
+      ? null
+      : compassDirection(current.wind_direction_10m, language);
+    const maxTemp = daily?.temperature_2m_max?.[0] ?? null;
+    const minTemp = daily?.temperature_2m_min?.[0] ?? null;
+    const rainProbability = daily?.precipitation_probability_max?.[0] ?? null;
+    const dailyCondition = describeWeather(
+      daily?.weather_code?.[0] ?? code,
+      language
+    );
+
     res.json({
+      // Fields used by the current weather skill UI.
       locationName,
       resolvedCity,
       areaName,
       coordinates: { lat: latitude, lon: longitude },
+      temperatureC: current.temperature_2m,
+      feelsLikeC: current.apparent_temperature ?? null,
+      humidityPercent: current.relative_humidity_2m ?? null,
+      windKmh: current.wind_speed_10m ?? null,
+      windDirectionDegrees: current.wind_direction_10m ?? null,
+      windDirectionLabel,
+      precipitationMm: current.precipitation ?? null,
+      weatherCode: code,
+      conditionLabel,
+      todayForecast: {
+        tempMaxC: maxTemp,
+        tempMinC: minTemp,
+        precipitationProbabilityMax: rainProbability,
+        precipitationSumMm: daily?.precipitation_sum?.[0] ?? null,
+        conditionLabel: dailyCondition,
+      },
+      source: 'Open-Meteo',
+      // Keep legacy fields for any older UI consumers.
       current: {
         temperature: current.temperature_2m,
         humidity: current.relative_humidity_2m ?? null,
         feelsLike: current.apparent_temperature ?? null,
         precipitation: current.precipitation ?? null,
         weatherCode: code,
-        condition: describeWeather(code, language),
+        condition: conditionLabel,
         windSpeed: current.wind_speed_10m ?? null,
-        windDirection: current.wind_direction_10m == null
-          ? null
-          : compassDirection(current.wind_direction_10m, language),
+        windDirection: windDirectionLabel,
       },
       today: {
-        maxTemp: daily?.temperature_2m_max?.[0] ?? null,
-        minTemp: daily?.temperature_2m_min?.[0] ?? null,
-        precipitationProbability:
-          daily?.precipitation_probability_max?.[0] ?? null,
+        maxTemp,
+        minTemp,
+        precipitationProbability: rainProbability,
         precipitation: daily?.precipitation_sum?.[0] ?? null,
-        condition: describeWeather(
-          daily?.weather_code?.[0] ?? code,
-          language
-        ),
+        condition: dailyCondition,
       },
     });
   } catch (error: any) {
