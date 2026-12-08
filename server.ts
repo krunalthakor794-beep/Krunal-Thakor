@@ -20,7 +20,7 @@ const isProduction = process.env.NODE_ENV === 'production';
 const GROQ_MODEL = 'openai/gpt-oss-20b';
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '10mb' }));
 
 // --------------------------------------------------
 // DATABASE
@@ -432,6 +432,92 @@ app.post('/api/chat', async (req, res) => {
 
     res.status(friendly.status).json({
       error: friendly.message,
+    });
+  }
+});
+
+
+// --------------------------------------------------
+// PRODUCT PHOTO SCANNER (VISION + EXPIRY CHECK)
+// --------------------------------------------------
+
+app.post('/api/product/scan', async (req, res) => {
+  const language = req.body?.language === 'en-US' ? 'en-US' : 'hi-IN';
+  const imageData = typeof req.body?.imageData === 'string' ? req.body.imageData : '';
+
+  if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(imageData)) {
+    return res.status(400).json({
+      success: false,
+      error: language === 'hi-IN' ? 'कृपया JPG, PNG या WebP प्रोडक्ट फोटो चुनें।' : 'Please select a JPG, PNG, or WebP product photo.',
+    });
+  }
+
+  if (imageData.length > 9_000_000) {
+    return res.status(413).json({
+      success: false,
+      error: language === 'hi-IN' ? 'फोटो बहुत बड़ी है। कृपया छोटी फोटो लें।' : 'Image is too large. Please use a smaller photo.',
+    });
+  }
+
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) {
+    return res.status(503).json({
+      success: false,
+      error: language === 'hi-IN' ? 'AI सेवा की API key उपलब्ध नहीं है।' : 'AI service API key is unavailable.',
+    });
+  }
+
+  try {
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+
+    const prompt = language === 'hi-IN'
+      ? `आप J.A.R.V.I.S. Product Scanner हैं। आज की तारीख भारत (Asia/Kolkata) में ${today} है। फोटो में दिख रहे उत्पाद का विश्लेषण करें। केवल स्पष्ट रूप से पढ़ी जा सकने वाली जानकारी बताएं: ब्रांड, उत्पाद/वेरिएंट, श्रेणी, नेट वजन/मात्रा, MRP, पैकिंग/निर्माण तारीख, Expiry Date या Best Before अवधि। यदि तारीखें पढ़ी जा सकती हैं तो पैकेट के लिखे निर्देश के अनुसार वैधता की गणना करें और आज की तारीख से तुलना करें। स्पष्ट बताएं: एक्सपायर है, अभी वैध है, या तारीख स्पष्ट नहीं है। यदि केवल Best Before अवधि है तो पैकिंग तारीख के साथ गणना करें; अनुमान न लगाएं। यदि तारीख धुंधली/कटी हुई/विरोधाभासी है तो उपयोगकर्ता से साफ़ फोटो माँगें। कोई तारीख, फ्लेवर, कीमत या विवरण न गढ़ें। खाद्य सुरक्षा की गारंटी न दें। सरल, संक्षिप्त हिंदी में उत्तर दें।`
+      : `You are J.A.R.V.I.S. Product Scanner. Today's date in India (Asia/Kolkata) is ${today}. Analyze the product shown. Report only clearly readable details: brand, product/variant, category, net weight/quantity, MRP, packed/manufactured date, expiry date or best-before period. If dates are readable, calculate validity according to the package wording and compare with today's date. State clearly whether it is expired, still within date, or the date is unclear. If only a best-before duration is shown, calculate from the packed/manufactured date; do not guess. If a date is blurry, cropped, or contradictory, ask for a clearer photo. Never invent dates, flavor, price, or details. Do not guarantee food safety. Reply concisely in English.`;
+
+    const response = await fetch(GROQ_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'meta-llama/llama-4-scout-17b-16e-instruct',
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'text', text: prompt },
+            { type: 'image_url', image_url: { url: imageData } },
+          ],
+        }],
+        temperature: 0.1,
+        max_completion_tokens: 900,
+      }),
+      signal: AbortSignal.timeout(60000),
+    });
+
+    const data: any = await response.json();
+    if (!response.ok) {
+      console.error('Product vision API error:', data);
+      return res.status(response.status === 429 ? 429 : 502).json({
+        success: false,
+        error: language === 'hi-IN' ? 'फोटो की जाँच अभी नहीं हो सकी। थोड़ी देर बाद फिर प्रयास करें।' : 'Could not analyze the photo right now. Please try again.',
+      });
+    }
+
+    const analysis = data.choices?.[0]?.message?.content?.trim();
+    if (!analysis) throw new Error('Vision model returned an empty result.');
+
+    return res.json({ success: true, analysis, checkedDate: today });
+  } catch (error: any) {
+    console.error('Product scan error:', error);
+    return res.status(502).json({
+      success: false,
+      error: language === 'hi-IN' ? 'फोटो की जाँच में समस्या आई। दोबारा प्रयास करें।' : 'There was a problem analyzing the photo. Please try again.',
     });
   }
 });
