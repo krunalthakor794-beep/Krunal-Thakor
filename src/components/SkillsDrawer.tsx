@@ -355,8 +355,8 @@ export function SkillsDrawer({
                     </div>
                     <p className="mt-1.5 text-xs text-slate-300">
                       {isHindi
-                        ? 'वॉइस: "व्हाट्सएप खोलो" · इंस्टॉल ऐप या WhatsApp वेब खोलें'
-                        : 'Voice: "Open WhatsApp" · Open installed app or WhatsApp Web'}
+                        ? 'वॉइस: "व्हाट्सएप खोलो" · इंस्टॉल WhatsApp ऐप खोलें'
+                        : 'Voice: "Open WhatsApp" · Open the installed WhatsApp app'}
                     </p>
                   </div>
                   <div className="mt-3 flex flex-col gap-2">
@@ -384,16 +384,6 @@ export function SkillsDrawer({
                       className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-cyan-500/35 bg-[#060A13] px-4 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/15 transition-colors"
                     >
                       <span>{isHindi ? 'इंस्टॉल WhatsApp ऐप खोलें' : 'Open Installed App'}</span>
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                    </a>
-                    <a
-                      href={WHATSAPP_WEB_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid="skill-link-whatsapp-web"
-                      className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-cyan-500/35 bg-[#060A13] px-4 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/15 transition-colors"
-                    >
-                      <span>{isHindi ? 'WhatsApp वेब खोलें' : 'Open WhatsApp Web'}</span>
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                     </a>
                   </div>
