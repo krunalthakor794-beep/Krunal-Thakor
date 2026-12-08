@@ -112,7 +112,7 @@ export function PeopleManager({ isOpen, language, onClose, onSpeak }: PeopleMana
     }
     let birthdayISO = '';
     if (birthdayInput.trim()) {
-      const match = birthdayInput.trim().match(/^(\\d{2})\\/(\\d{2})\\/(\\d{4})$/);
+      const match = birthdayInput.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
       if (!match) {
         setError(hi ? 'जन्मदिन DD/MM/YYYY में लिखें, जैसे 15/05/1980।' : 'Enter birthday as DD/MM/YYYY, e.g. 15/05/1980.');
         return;
