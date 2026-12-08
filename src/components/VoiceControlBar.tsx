@@ -1,4 +1,4 @@
-import { useRef, type FormEvent } from 'react';
+import { useRef, type FormEvent, type RefObject } from 'react';
 import { Camera, Mic, MicOff, Radio, Send, Square, Volume2, VolumeX } from 'lucide-react';
 import type { LanguageCode, MicPermissionState } from '../types/assistant';
 import { getLocalizedCopy } from '../utils/jarvisLogic';
@@ -20,7 +20,7 @@ interface VoiceControlBarProps {
   onStopListening: () => void;
   onStopSpeaking: () => void;
   onToggleMute: () => void;
-  inputRef: React.RefObject<HTMLInputElement | null>;
+  inputRef: RefObject<HTMLInputElement | null>;
   onSelectImage: (file: File) => void;
 }
 
