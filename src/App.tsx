@@ -2760,6 +2760,68 @@ export default function App() {
     });
   }, []);
 
+  const handleProductImage = useCallback(async (file: File) => {
+    const activeLang = languageRef.current;
+    if (!file.type.startsWith('image/')) {
+      setBannerError(activeLang === 'hi-IN' ? 'कृपया प्रोडक्ट की फोटो चुनें।' : 'Please choose a product photo.');
+      return;
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      setBannerError(activeLang === 'hi-IN' ? 'फोटो 6 MB से छोटी रखें।' : 'Please use an image smaller than 6 MB.');
+      return;
+    }
+
+    setBannerError(null);
+    stopSpeaking();
+    setIsThinking(true);
+    setMessages((prev) => [...prev, {
+      id: createMessageId(),
+      role: 'user',
+      text: activeLang === 'hi-IN' ? 'इस प्रोडक्ट की फोटो पहचानें और Expiry Date जाँचें।' : 'Identify this product and check its expiry date.',
+      timestamp: Date.now(),
+      language: activeLang,
+    }]);
+
+    try {
+      const imageData = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read image.'));
+        reader.onerror = () => reject(new Error('Could not read image.'));
+        reader.readAsDataURL(file);
+      });
+      const response = await fetch(buildApiUrl('/api/product/scan'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageData, language: activeLang }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success || !data.analysis) {
+        throw new Error(data.error || (activeLang === 'hi-IN' ? 'फोटो की जाँच नहीं हो सकी।' : 'Image analysis failed.'));
+      }
+      setMessages((prev) => [...prev, {
+        id: createMessageId(),
+        role: 'assistant',
+        text: data.analysis,
+        timestamp: Date.now(),
+        language: activeLang,
+        skillTitle: activeLang === 'hi-IN' ? 'प्रोडक्ट और एक्सपायरी स्कैनर' : 'Product & Expiry Scanner',
+      }]);
+      speak(data.analysis, activeLang);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : (activeLang === 'hi-IN' ? 'फोटो की जाँच में त्रुटि हुई।' : 'Could not scan the photo.');
+      setMessages((prev) => [...prev, {
+        id: createMessageId(),
+        role: 'assistant',
+        text: message,
+        timestamp: Date.now(),
+        language: activeLang,
+        isError: true,
+      }]);
+    } finally {
+      setIsThinking(false);
+    }
+  }, [speak, stopSpeaking]);
+
   const handleRunSkillCommand = useCallback(
     (commandText: string, explicitSkillId?: string, params?: Record<string, string>) => {
       if (isThinking) return;
@@ -3066,6 +3128,7 @@ export default function App() {
               onStopSpeaking={stopSpeaking}
               onToggleMute={() => setIsMuted((prev) => !prev)}
               inputRef={inputRef}
+              onSelectImage={handleProductImage}
             />
           </div>
         </div>
