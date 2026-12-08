@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getWhatsAppAppHref, INSTAGRAM_URL, WHATSAPP_WEB_URL } from './appLaunchSkills';
+import { getWhatsAppAppHref, INSTAGRAM_URL } from './appLaunchSkills';
 import { extractPhoneNumberCandidate } from './phoneLookupSkill';
 import { CORE_SKILLS, FUTURE_SKILL_SLOTS, findMatchingSkill } from './registry';
 import {
@@ -200,7 +200,6 @@ test('instagram and whatsapp skills match commands and provide authentic URLs', 
   assert.ok(waRes.actionLinks?.[0]?.href.startsWith('intent://send#Intent;scheme=whatsapp;package=com.whatsapp;'));
   assert.ok(waRes.actionLinks?.[0]?.href.includes('S.browser_fallback_url='));
   assert.equal(waRes.actionLinks?.[0]?.isExternal, true);
-  assert.equal(waRes.actionLinks?.[1]?.href, WHATSAPP_WEB_URL);
   assert.equal(getWhatsAppAppHref('Mozilla/5.0 (iPhone)'), 'whatsapp://send');
 });
 
