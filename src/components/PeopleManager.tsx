@@ -106,7 +106,7 @@ export function PeopleManager({ isOpen, language, onClose, onSpeak }: PeopleMana
 
   const savePerson = () => {
     if (!name.trim()) {
-      setError(hi ? 'व्यक्ति का नाम लिखें।' : 'Enter the person's name.');
+      setError(hi ? 'व्यक्ति का नाम लिखें।' : "Enter the person's name.");
       return;
     }
     const next: Person = {
