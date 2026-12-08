@@ -73,8 +73,8 @@ export const whatsappSkill: JarvisSkill = {
     'en-US': 'Open WhatsApp',
   },
   description: {
-    'hi-IN': 'https://www.whatsapp.com/ या डिवाइस पर इंस्टॉल WhatsApp ऐप खोलने के विकल्प देता है।',
-    'en-US': 'Launches WhatsApp Web (https://www.whatsapp.com/) or the installed WhatsApp app where supported.',
+    'hi-IN': 'डिवाइस पर इंस्टॉल WhatsApp ऐप खोलता है।',
+    'en-US': 'Opens the WhatsApp app installed on the device.',
   },
   voiceExamples: {
     'hi-IN': ['व्हाट्सएप खोलो'],
@@ -92,14 +92,14 @@ export const whatsappSkill: JarvisSkill = {
     const appHref = getWhatsAppAppHref(ctx.userAgent);
 
     const text = isHindi
-      ? 'WhatsApp वेब या इंस्टॉल किया गया ऐप खोलने के लिए नीचे विकल्प चुनें।'
-      : 'Choose WhatsApp Web or attempt to launch the installed WhatsApp app below.';
+      ? 'इंस्टॉल किया गया WhatsApp ऐप खोलने के लिए नीचे बटन दबाएं।'
+      : 'Tap below to open the installed WhatsApp app.';
 
     return {
       skillTitle: this.title[ctx.language],
       displayText: text,
       spokenText: isHindi
-        ? 'व्हाट्सएप विकल्प तैयार हैं। कृपया स्क्रीन पर व्हाट्सएप वेब या ऐप बटन दबाएं।'
+        ? 'WhatsApp ऐप खोलने के लिए स्क्रीन पर बटन दबाएं।'
         : 'WhatsApp launch options are ready on your screen.',
       actionLinks: [
         {
@@ -108,7 +108,7 @@ export const whatsappSkill: JarvisSkill = {
           isExternal: true,
           variant: 'primary',
         },
-      ],,
+      ],
     };
   },
 };
