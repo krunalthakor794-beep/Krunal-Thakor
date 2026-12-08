@@ -6,6 +6,7 @@ import { LiveTrackingHud } from './components/LiveTrackingHud';
 import { SetupGuideModal } from './components/SetupGuideModal';
 import { SkillsDrawer } from './components/SkillsDrawer';
 import { VoiceControlBar } from './components/VoiceControlBar';
+import { PeopleManager } from './components/PeopleManager';
 import { useJarvisVoice } from './hooks/useJarvisVoice';
 import { CORE_SKILLS, findMatchingSkill } from './skills/registry';
 import type { JarvisSkill } from './skills/types';
@@ -134,6 +135,7 @@ export default function App() {
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [isSkillsOpen, setIsSkillsOpen] = useState(false);
+  const [isPeopleManagerOpen, setIsPeopleManagerOpen] = useState(false);
   const [gmailPanelOpen, setGmailPanelOpen] = useState(false);
   const [gmailVoiceDraft, setGmailVoiceDraft] = useState<GmailVoiceDraft>({
     step: 'idle', to: '', subject: '', body: '',
@@ -2975,6 +2977,16 @@ export default function App() {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
+              onClick={() => setIsPeopleManagerOpen(true)}
+              aria-label={language === 'hi-IN' ? 'परिवार और संपर्क' : 'People Manager'}
+              title={language === 'hi-IN' ? 'परिवार और संपर्क' : 'People Manager'}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-[#0B1221] px-2.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/15"
+            >
+              <ContactRound className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">{language === 'hi-IN' ? 'संपर्क' : 'People'}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setIsSkillsOpen(true)}
               data-testid="skills-button"
               aria-label={copy.skillsLabel}
@@ -3133,6 +3145,13 @@ export default function App() {
           </div>
         </div>
       </main>
+
+      <PeopleManager
+        isOpen={isPeopleManagerOpen}
+        language={language}
+        onClose={() => setIsPeopleManagerOpen(false)}
+        onSpeak={speak}
+      />
 
       <SkillsDrawer
         isOpen={isSkillsOpen}
