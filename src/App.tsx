@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, HelpCircle, Layers, RotateCcw, X } from 'lucide-react';
+import { AlertTriangle, ContactRound, HelpCircle, Layers, RotateCcw, X } from 'lucide-react';
 import { ChatHistory } from './components/ChatHistory';
 import { EnergyOrb } from './components/EnergyOrb';
 import { LiveTrackingHud } from './components/LiveTrackingHud';
