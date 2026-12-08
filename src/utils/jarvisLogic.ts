@@ -199,9 +199,9 @@ export function getQuickCommands(language: LanguageCode): QuickCommand[] {
         prompt: 'अभी क्या तारीख और समय है?',
       },
       {
-        id: 'weather',
-        label: 'लाइव मौसम',
-        prompt: 'मौसम बताओ',
+        id: 'gmail',
+        label: 'Gmail खोलें',
+        prompt: 'Gmail खोलो',
       },
       {
         id: 'whatsapp',
@@ -223,9 +223,9 @@ export function getQuickCommands(language: LanguageCode): QuickCommand[] {
       prompt: 'What is the current date and time?',
     },
     {
-      id: 'weather',
-      label: 'Live Weather',
-      prompt: 'Check weather',
+      id: 'gmail',
+      label: 'Open Gmail',
+      prompt: 'Open Gmail',
     },
     {
       id: 'instagram',
