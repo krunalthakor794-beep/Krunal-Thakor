@@ -1,7 +1,6 @@
 import type { JarvisSkill } from './types';
 
 export const INSTAGRAM_URL = 'https://www.instagram.com/';
-export const WHATSAPP_WEB_URL = 'https://www.whatsapp.com/';
 
 export function getWhatsAppAppHref(userAgent?: string): string {
   const ua =
@@ -104,18 +103,12 @@ export const whatsappSkill: JarvisSkill = {
         : 'WhatsApp launch options are ready on your screen.',
       actionLinks: [
         {
-          label: isHindi ? 'WhatsApp ऐप खोलें' : 'Open Installed App',
+          label: isHindi ? 'WhatsApp ऐप खोलें' : 'Open WhatsApp App',
           href: appHref,
           isExternal: true,
           variant: 'primary',
         },
-        {
-          label: isHindi ? 'WhatsApp वेब खोलें' : 'Open WhatsApp Web',
-          href: WHATSAPP_WEB_URL,
-          isExternal: true,
-          variant: 'secondary',
-        },
-      ],
+      ],,
     };
   },
 };
