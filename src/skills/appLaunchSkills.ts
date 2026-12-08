@@ -8,7 +8,7 @@ export function getWhatsAppAppHref(userAgent?: string): string {
     userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
   const isAndroid = /android/i.test(ua);
   if (isAndroid) {
-    return 'https://wa.me/';
+    return 'whatsapp://send';
   }
   return 'whatsapp://send';
 }
